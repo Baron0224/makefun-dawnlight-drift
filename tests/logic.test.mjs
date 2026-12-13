@@ -184,7 +184,7 @@ check('deep channel at night: catfish dominate', (channelNight['moon-catfish'] ?
     `casts=${world.state.castsToday} phase=${world.state.phase} steps=${guard}`);
 }
 
-// 8. The three screenshot scenes stage the states the judge must see.
+// 8. The four screenshot scenes stage the states the judge must see.
 {
   const { stageShot } = await import('../game/src/shots.js');
   const cover = createWorld(createRandom(7));
@@ -208,6 +208,16 @@ check('deep channel at night: catfish dominate', (channelNight['moon-catfish'] ?
   check('log: shop open over six catches', ls.phase === 'shop' && ls.log.length === 6 && ls.creel.length === 6);
   check('log: two records on the day', ls.log.filter((e) => e.record).length >= 2,
     ls.log.map((e) => `${e.name}${e.record ? '*' : ''}`).join(', '));
+
+  const bite = createWorld(createRandom(7));
+  stageShot('bite', bite);
+  const bs = bite.state;
+  check('bite: real bite staged, bobber plunged', bs.phase === 'wait' && bs.wait.stage === 'bite' && bs.bobber.dip === 1,
+    `stage=${bs.wait?.stage} dip=${bs.bobber?.dip}`);
+  check('bite: a carp at the bobber, strike window still open', bs.wait.species.id === 'copper-carp' && bs.wait.timer > 0 && bs.fishPos !== null,
+    `species=${bs.wait?.species?.id} kg=${bs.wait?.kg} window=${bs.wait?.timer.toFixed(2)}s bobberX=${bs.bobber?.x.toFixed(0)}`);
+  check('bite: rings spreading from the plunge', bs.ripples.length >= 1 && bs.splashes.length > 0,
+    `ripples=${bs.ripples.length} splashes=${bs.splashes.length}`);
 }
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
