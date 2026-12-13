@@ -4,7 +4,7 @@
 // summary and the title screen. Panels stay at the edges so the water stays clear.
 
 import { CASTS_PER_DAY, FIELD, FONT, SPOTS, TIME_OF_DAY } from './config.js';
-import { GEAR_KINDS, creelValue, nextTier } from './gear.js';
+import { GEAR_KINDS, creelValue, nextTier, statLine } from './gear.js';
 import { tensionShare } from './fight.js';
 import { SPECIES } from './species.js';
 import { drawFish } from './render.js';
@@ -36,71 +36,70 @@ function text(ctx, value, x, y, size, colour = INK, align = 'left', bold = false
 }
 
 function drawTopBar(ctx, state) {
-  panel(ctx, 12, 10, FIELD.width - 24, 54, 12);
+  panel(ctx, 12, 8, FIELD.width - 24, 46, 12);
   const tod = TIME_OF_DAY[state.tod];
-  text(ctx, 'DAWNLIGHT DRIFT', 28, 37, 22, GOLD, 'left', true);
-  text(ctx, `Day ${state.day}`, 300, 37, 21, INK, 'left', true);
+  text(ctx, 'DAWNLIGHT DRIFT', 28, 31, 22, GOLD, 'left', true);
+  text(ctx, `Day ${state.day}`, 300, 31, 21, INK, 'left', true);
   ctx.fillStyle = tod.id === 'night' ? '#dfeaff' : GOLD;
   ctx.beginPath();
-  ctx.arc(408, 37, 9, 0, Math.PI * 2);
+  ctx.arc(408, 31, 9, 0, Math.PI * 2);
   ctx.fill();
-  text(ctx, tod.name, 424, 37, 21);
-  text(ctx, SPOTS[state.spot].name, 540, 37, 21);
-  text(ctx, `Casts ${state.castsToday}/${CASTS_PER_DAY}`, 790, 37, 20, MUTED);
+  text(ctx, tod.name, 424, 31, 21);
+  text(ctx, SPOTS[state.spot].name, 540, 31, 21);
+  text(ctx, `Casts ${state.castsToday}/${CASTS_PER_DAY}`, 790, 31, 20, MUTED);
   // Coins.
   ctx.fillStyle = GOLD;
   ctx.beginPath();
-  ctx.arc(1012, 37, 11, 0, Math.PI * 2);
+  ctx.arc(1012, 31, 11, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#8a5a00';
   ctx.font = `700 14px ${FONT}`;
   ctx.textAlign = 'center';
-  ctx.fillText('c', 1012, 38);
-  text(ctx, `${state.coins}`, 1030, 37, 23, GOLD, 'left', true);
-  text(ctx, `Caught ${state.catchesToday}`, 1120, 37, 21, GOOD, 'left', true);
+  ctx.fillText('c', 1012, 32);
+  text(ctx, `${state.coins}`, 1030, 31, 23, GOLD, 'left', true);
+  text(ctx, `Caught ${state.catchesToday}`, 1120, 31, 21, GOOD, 'left', true);
 }
 
 function drawSpotTabs(ctx, state) {
   for (let i = 0; i < SPOTS.length; i += 1) {
-    const x = 14 + i * 196;
+    const x = 14 + i * 184;
     const active = state.spot === i;
     ctx.fillStyle = active ? 'rgba(255,209,102,0.92)' : PANEL;
     ctx.strokeStyle = PANEL_EDGE;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(x, 74, 186, 40, 10);
+    ctx.roundRect(x, 62, 176, 32, 9);
     ctx.fill();
     ctx.stroke();
-    text(ctx, `${i + 1} ${SPOTS[i].name}`, x + 93, 95, 17, active ? '#22304a' : INK, 'center', true);
+    text(ctx, `${i + 1} ${SPOTS[i].name}`, x + 88, 79, 16, active ? '#22304a' : INK, 'center', true);
   }
-  text(ctx, 'T: wait for later light · S: shop & log', 14, 132, 16, 'rgba(242,247,252,0.85)');
 }
 
 function drawDayLog(ctx, state) {
-  const x = 966;
-  const y = 74;
-  const w = 300;
-  const rows = state.log.slice(-5).reverse();
-  const h = 58 + Math.max(1, rows.length) * 30 + 62;
+  const x = 1004;
+  const y = 62;
+  const w = 262;
+  const rows = state.log.slice(-4).reverse();
+  const h = 46 + Math.max(1, rows.length) * 27 + 44;
   panel(ctx, x, y, w, h);
-  text(ctx, `DAY ${state.day} LOG`, x + 16, y + 24, 19, GOLD, 'left', true);
-  text(ctx, `${state.catchesToday} caught`, x + w - 16, y + 24, 17, GOOD, 'right', true);
+  text(ctx, `DAY ${state.day} LOG`, x + 14, y + 20, 18, GOLD, 'left', true);
+  text(ctx, `${state.catchesToday} caught`, x + w - 14, y + 20, 16, GOOD, 'right', true);
   if (rows.length === 0) {
-    text(ctx, 'No fish yet today.', x + 16, y + 58, 17, MUTED);
+    text(ctx, 'No fish yet today.', x + 14, y + 50, 16, MUTED);
   }
   rows.forEach((entry, i) => {
-    const ry = y + 56 + i * 30;
-    text(ctx, entry.name, x + 16, ry, 16, entry.record ? GOLD : INK, 'left', entry.record);
-    text(ctx, `${entry.kg.toFixed(2)} kg`, x + 212, ry, 16, MUTED, 'right');
-    text(ctx, `${entry.value}c`, x + w - 16, ry, 17, GOLD, 'right', true);
+    const ry = y + 48 + i * 27;
+    text(ctx, entry.name, x + 14, ry, 16, entry.record ? GOLD : INK, 'left', entry.record);
+    text(ctx, `${entry.kg.toFixed(2)} kg`, x + 188, ry, 15, MUTED, 'right');
+    text(ctx, `${entry.value}c`, x + w - 14, ry, 17, GOLD, 'right', true);
   });
-  const footY = y + h - 30;
+  const footY = y + h - 22;
   ctx.strokeStyle = PANEL_EDGE;
   ctx.beginPath();
-  ctx.moveTo(x + 14, footY - 16);
-  ctx.lineTo(x + w - 14, footY - 16);
+  ctx.moveTo(x + 12, footY - 14);
+  ctx.lineTo(x + w - 12, footY - 14);
   ctx.stroke();
-  text(ctx, `Sold today ${state.dayEarned}c · Creel ${creelValue(state)}c`, x + 16, footY + 2, 16, INK);
+  text(ctx, `Sold ${state.dayEarned}c · Creel ${creelValue(state)}c`, x + 14, footY + 2, 16, INK, 'left', true);
 }
 
 function drawMessage(ctx, state) {
@@ -132,28 +131,34 @@ function drawMeters(ctx, state, stats) {
   if (state.phase === 'fight' && state.fight) {
     const fight = state.fight;
     const share = tensionShare(fight, stats);
-    const x = cx - 270;
-    const y = 592;
-    const w = 540;
-    ctx.fillStyle = 'rgba(9,20,36,0.88)';
+    const x = cx - 220;
+    const y = 618;
+    const w = 440;
+    // A slim meter hugging the bottom edge: the water keeps the frame, the cue keeps its size.
+    ctx.fillStyle = 'rgba(9,20,36,0.82)';
     ctx.beginPath();
-    ctx.roundRect(x - 10, y - 34, w + 20, 96, 10);
+    ctx.roundRect(x - 12, y - 36, w + 24, 62, 10);
     ctx.fill();
     // Green band where reeling tires the fish.
     const greenL = x + (30 / stats.tensionLimit) * w;
     const greenR = x + (80 / stats.tensionLimit) * w;
-    ctx.fillStyle = 'rgba(127,227,168,0.4)';
-    ctx.fillRect(greenL, y, greenR - greenL, 24);
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fillRect(x, y, w, 24);
+    ctx.fillRect(x, y, w, 14);
+    ctx.fillStyle = 'rgba(127,227,168,0.45)';
+    ctx.fillRect(greenL, y, greenR - greenL, 14);
     ctx.fillStyle = share > 0.85 ? BAD : share > 0.6 ? GOLD : GOOD;
-    ctx.fillRect(x, y, w * Math.min(1, share), 24);
+    ctx.fillRect(x, y, w * Math.min(1, share), 14);
     ctx.strokeStyle = BAD;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(x + w - 2, y - 4);
-    ctx.lineTo(x + w - 2, y + 28);
+    ctx.moveTo(x + w - 2, y - 3);
+    ctx.lineTo(x + w - 2, y + 17);
     ctx.stroke();
+    // Fish stamina: a hairline under the tension bar, draining as the green band works.
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(x, y + 18, w, 4);
+    ctx.fillStyle = '#8ec9f2';
+    ctx.fillRect(x, y + 18, w * Math.max(0, fight.stamina / fight.maxStamina), 4);
     const cue = fight.runPhase === 'run'
       ? 'IT IS RUNNING — LET GO!'
       : fight.runPhase === 'warn'
@@ -161,8 +166,8 @@ function drawMeters(ctx, state, stats) {
         : fight.stamina <= 0
           ? 'It is tired — reel it in!'
           : 'Hold to reel · green band tires it';
-    text(ctx, cue, cx, y - 16, 21, fight.runPhase === 'run' ? BAD : INK, 'center', true);
-    text(ctx, `Line ${Math.round(fight.dist)} m · ${fight.species.name} ${fight.kg.toFixed(2)} kg`, cx, y + 44, 17, MUTED, 'center');
+    text(ctx, cue, cx, y - 18, 22, fight.runPhase === 'run' ? BAD : INK, 'center', true);
+    text(ctx, `Line ${Math.round(fight.dist)} m · ${fight.species.name} ${fight.kg.toFixed(2)} kg`, cx + w / 2 + 24, y + 6, 16, MUTED, 'left');
   }
 }
 
@@ -202,8 +207,8 @@ function drawBiteCue(ctx, state) {
 
 function drawBanner(ctx, state) {
   if (!state.banner) return;
-  const y = 168;
-  ctx.font = `700 46px ${FONT}`;
+  const y = 138;
+  ctx.font = `700 56px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 8;
@@ -224,7 +229,7 @@ export function shopLayout(state) {
   const x = 640;
   regions.push({ action: 'sell', x, y: 196, w: 500, h: 52 });
   GEAR_KINDS.forEach((entry, i) => {
-    regions.push({ action: `buy-${entry.kind}`, x, y: 268 + i * 92, w: 500, h: 80 });
+    regions.push({ action: `buy-${entry.kind}`, x, y: 260 + i * 96, w: 500, h: 86 });
   });
   regions.push({ action: 'close', x, y: 556, w: 500, h: 48 });
   return regions;
@@ -262,7 +267,9 @@ function drawShop(ctx, state) {
   SPECIES.forEach((species, i) => {
     const best = state.records[species.id];
     const y = 494 + i * 23;
-    text(ctx, species.name, lx, y, 16, best ? INK : MUTED);
+    // A thumbnail of the species itself beside its record: the log you can recognise.
+    drawFish(ctx, species, lx + 30, y, 44, 1, i * 1.7, 0);
+    text(ctx, species.name, lx + 86, y, 16, best ? INK : MUTED);
     text(ctx, best ? `${best.toFixed(2)} kg` : '—', lx + 330, y, 16, best ? GOLD : MUTED, 'right');
   });
 
@@ -284,14 +291,16 @@ function drawShop(ctx, state) {
     ctx.roundRect(r.x, r.y, r.w, r.h, 10);
     ctx.fill();
     const ink = afford ? '#22304a' : INK;
-    text(ctx, `${entry.label}: ${owned.name}`, r.x + 16, r.y + 22, 19, ink, 'left', true);
+    text(ctx, `${entry.label}: ${owned.name}`, r.x + 16, r.y + 20, 19, ink, 'left', true);
     if (next) {
-      text(ctx, `BUY ${next.name} — ${next.price}c`, r.x + r.w - 16, r.y + 22, 18, ink, 'right', true);
-      text(ctx, next.note, r.x + 16, r.y + 54, 16, afford ? '#4a3a10' : MUTED);
+      text(ctx, `BUY ${next.name} — ${next.price}c`, r.x + r.w - 16, r.y + 20, 18, ink, 'right', true);
+      text(ctx, next.note, r.x + 16, r.y + 46, 16, afford ? '#4a3a10' : MUTED);
     } else {
-      text(ctx, 'BEST OWNED', r.x + r.w - 16, r.y + 22, 18, GOOD, 'right', true);
-      text(ctx, owned.note, r.x + 16, r.y + 54, 16, MUTED);
+      text(ctx, 'BEST OWNED', r.x + r.w - 16, r.y + 20, 18, GOOD, 'right', true);
+      text(ctx, owned.note, r.x + 16, r.y + 46, 16, MUTED);
     }
+    // The numbers the money buys, owned → next, so the upgrade is legible at a glance.
+    text(ctx, statLine(entry.kind, owned, next), r.x + 16, r.y + 70, 16, afford ? '#22304a' : GOLD, 'left', true);
   });
   const close = regions[regions.length - 1];
   ctx.fillStyle = 'rgba(255,255,255,0.16)';

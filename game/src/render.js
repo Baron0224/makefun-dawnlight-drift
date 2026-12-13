@@ -4,7 +4,7 @@
 // waterline on purpose: the judge (and the player) can always see the fish on the line.
 
 import { FIELD, FONT, ROD_TIP, TIME_OF_DAY } from './config.js';
-import { tensionShare } from './fight.js';
+import { lineSag, rodBend, tensionShare } from './fight.js';
 
 function skyGradient(ctx, tod) {
   const g = ctx.createLinearGradient(0, 0, 0, FIELD.waterY);
@@ -25,19 +25,45 @@ function drawSky(ctx, state, tod) {
   ctx.fillStyle = skyGradient(ctx, tod);
   ctx.fillRect(0, 0, FIELD.width, FIELD.waterY);
   if (tod.id === 'night') {
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    for (let i = 0; i < 70; i += 1) {
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (let i = 0; i < 90; i += 1) {
       const x = (i * 173) % FIELD.width;
-      const y = (i * 97) % 210;
+      const y = (i * 97) % 220;
       ctx.fillRect(x, y, i % 5 === 0 ? 3 : 2, i % 5 === 0 ? 3 : 2);
     }
   }
-  // Sun or moon with a soft halo.
-  const halo = ctx.createRadialGradient(tod.sunX, tod.sunY, 4, tod.sunX, tod.sunY, tod.sunR * 3.4);
-  halo.addColorStop(0, tod.id === 'night' ? 'rgba(200,220,255,0.35)' : 'rgba(255,230,160,0.5)');
+  // Drifting clouds: soft stacked ellipses, warm-lit at dawn and dusk.
+  const cloudColour = tod.id === 'night' ? 'rgba(70,95,140,0.35)' : tod.id === 'dusk' ? 'rgba(255,170,140,0.5)' : 'rgba(255,244,220,0.62)';
+  ctx.fillStyle = cloudColour;
+  for (const [cx, cy, s] of [[210, 108, 1], [520, 82, 0.75], [790, 122, 0.9], [1120, 96, 0.7]]) {
+    const drift = Math.sin(state.time * 0.05 + cx) * 14;
+    for (const [dx, dy, rx, ry] of [[0, 0, 92, 17], [-52, 5, 58, 13], [54, 6, 64, 14], [8, -9, 52, 13]]) {
+      ctx.beginPath();
+      ctx.ellipse(cx + drift + dx * s, cy + dy * s, rx * s, ry * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Dawn birds: two-stroke silhouettes riding the light.
+  if (tod.id === 'dawn' || tod.id === 'dusk') {
+    ctx.strokeStyle = 'rgba(40,50,80,0.75)';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    for (const [bx, by, s] of [[430, 128, 1], [478, 112, 0.8], [660, 140, 0.9], [905, 118, 0.75]]) {
+      const flap = Math.sin(state.time * 3 + bx) * 3;
+      ctx.beginPath();
+      ctx.moveTo(bx - 13 * s, by + flap);
+      ctx.quadraticCurveTo(bx - 4 * s, by - 5 * s, bx, by);
+      ctx.quadraticCurveTo(bx + 4 * s, by - 5 * s, bx + 13 * s, by + flap);
+      ctx.stroke();
+    }
+  }
+  // Sun or moon with a wide warm halo.
+  const halo = ctx.createRadialGradient(tod.sunX, tod.sunY, 4, tod.sunX, tod.sunY, tod.sunR * 4.2);
+  halo.addColorStop(0, tod.id === 'night' ? 'rgba(200,220,255,0.4)' : 'rgba(255,225,150,0.62)');
+  halo.addColorStop(0.55, tod.id === 'night' ? 'rgba(160,190,240,0.12)' : 'rgba(255,200,130,0.22)');
   halo.addColorStop(1, 'rgba(255,230,160,0)');
   ctx.fillStyle = halo;
-  ctx.fillRect(tod.sunX - tod.sunR * 3.4, tod.sunY - tod.sunR * 3.4, tod.sunR * 6.8, tod.sunR * 6.8);
+  ctx.fillRect(tod.sunX - tod.sunR * 4.2, tod.sunY - tod.sunR * 4.2, tod.sunR * 8.4, tod.sunR * 8.4);
   ctx.fillStyle = tod.sun;
   ctx.beginPath();
   ctx.arc(tod.sunX, tod.sunY, tod.sunR, 0, Math.PI * 2);
@@ -48,79 +74,151 @@ function drawSky(ctx, state, tod) {
     ctx.arc(tod.sunX + 12, tod.sunY - 6, tod.sunR * 0.82, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Far hills and a treeline, darker as the light goes.
-  ctx.fillStyle = tod.id === 'night' ? '#10233f' : tod.id === 'dusk' ? '#5d4a72' : '#6fae8f';
+  // Two hill layers for depth: a pale far ridge, then the nearer treeline shore.
+  ctx.fillStyle = tod.id === 'night' ? '#16304f' : tod.id === 'dusk' ? '#7a5a7d' : '#93c4a4';
   ctx.beginPath();
   ctx.moveTo(0, FIELD.waterY);
-  ctx.quadraticCurveTo(300, 196, 620, 252);
-  ctx.quadraticCurveTo(920, 300, 1280, 216);
+  ctx.quadraticCurveTo(260, 168, 560, 222);
+  ctx.quadraticCurveTo(880, 268, 1280, 182);
   ctx.lineTo(1280, FIELD.waterY);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = tod.id === 'night' ? '#0a1a30' : tod.id === 'dusk' ? '#43335c' : '#4c8a68';
-  for (let i = 0; i < 26; i += 1) {
-    const x = 330 + i * 38 + (i % 3) * 7;
-    const h = 20 + ((i * 37) % 22);
+  ctx.fillStyle = tod.id === 'night' ? '#0e2240' : tod.id === 'dusk' ? '#54406e' : '#5f9c74';
+  ctx.beginPath();
+  ctx.moveTo(0, FIELD.waterY);
+  ctx.quadraticCurveTo(340, 224, 660, 262);
+  ctx.quadraticCurveTo(960, 300, 1280, 238);
+  ctx.lineTo(1280, FIELD.waterY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = tod.id === 'night' ? '#08182e' : tod.id === 'dusk' ? '#3c2c54' : '#3f7d58';
+  for (let i = 0; i < 30; i += 1) {
+    const x = 320 + i * 33 + (i % 3) * 6;
+    const h = 24 + ((i * 37) % 26);
     ctx.beginPath();
-    ctx.moveTo(x, FIELD.waterY - 6);
-    ctx.lineTo(x + 9, FIELD.waterY - 6 - h);
-    ctx.lineTo(x + 18, FIELD.waterY - 6);
+    ctx.moveTo(x, FIELD.waterY - 4);
+    ctx.lineTo(x + 10, FIELD.waterY - 4 - h);
+    ctx.lineTo(x + 20, FIELD.waterY - 4);
     ctx.closePath();
     ctx.fill();
   }
+  // Morning mist hugging the far shore.
+  const mist = ctx.createLinearGradient(0, FIELD.waterY - 30, 0, FIELD.waterY + 6);
+  mist.addColorStop(0, 'rgba(255,255,255,0)');
+  mist.addColorStop(1, tod.id === 'night' ? 'rgba(180,205,240,0.14)' : 'rgba(255,246,230,0.3)');
+  ctx.fillStyle = mist;
+  ctx.fillRect(300, FIELD.waterY - 30, FIELD.width - 300, 36);
 }
 
 function drawWater(ctx, state, tod) {
   ctx.fillStyle = waterGradient(ctx, tod);
   ctx.fillRect(0, FIELD.waterY, FIELD.width, FIELD.height - FIELD.waterY);
-  // Light shafts slanting down from the sun.
+  // The sun's glitter path: a bright broken column under the sun, widening with depth.
+  const sunGlow = tod.id === 'night' ? 'rgba(200,220,255,' : 'rgba(255,225,150,';
+  for (let i = 0; i < 26; i += 1) {
+    const depth = i / 26;
+    const y = FIELD.waterY + 10 + depth * 300;
+    const spread = 26 + depth * 150;
+    const x = tod.sunX + Math.sin(state.time * 1.7 + i * 2.3) * spread * 0.55;
+    const w = 14 + depth * 46 + (i % 3) * 9;
+    ctx.fillStyle = `${sunGlow}${(0.34 - depth * 0.2).toFixed(2)})`;
+    ctx.fillRect(x - w / 2, y, w, 3);
+  }
+  // Light shafts slanting down from the sun, varied widths.
   ctx.save();
-  ctx.globalAlpha = tod.id === 'night' ? 0.05 : 0.13;
+  ctx.globalAlpha = tod.id === 'night' ? 0.06 : 0.15;
   ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < 5; i += 1) {
-    const x = 420 + i * 170 + Math.sin(state.time * 0.4 + i) * 12;
+  for (let i = 0; i < 6; i += 1) {
+    const x = 400 + i * 150 + Math.sin(state.time * 0.4 + i * 1.3) * 14;
+    const wTop = 26 + (i % 3) * 18;
     ctx.beginPath();
     ctx.moveTo(x, FIELD.waterY);
-    ctx.lineTo(x + 46, FIELD.waterY);
-    ctx.lineTo(x + 130, FIELD.height);
-    ctx.lineTo(x + 40, FIELD.height);
+    ctx.lineTo(x + wTop, FIELD.waterY);
+    ctx.lineTo(x + wTop + 92, FIELD.height);
+    ctx.lineTo(x + 30, FIELD.height);
     ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
+  // Caustic light patches drifting through the mid-water.
+  ctx.fillStyle = 'rgba(190,235,255,0.07)';
+  for (let i = 0; i < 9; i += 1) {
+    const x = 420 + ((i * 149 + Math.floor(state.time * 9)) % 800);
+    const y = FIELD.waterY + 120 + (i % 4) * 62;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 58 + (i % 3) * 22, 13, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // Surface sparkle and the waterline itself.
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  for (let x = 0; x <= FIELD.width; x += 16) {
-    const y = FIELD.waterY + Math.sin(x * 0.045 + state.time * 2.2) * 2.2;
+  for (let x = 0; x <= FIELD.width; x += 14) {
+    const y = FIELD.waterY + Math.sin(x * 0.045 + state.time * 2.2) * 2.4;
     if (x === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
   ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  for (let i = 0; i < 22; i += 1) {
-    const x = (i * 211 + Math.floor(state.time * 14)) % FIELD.width;
-    ctx.fillRect(x, FIELD.waterY + 8 + (i % 4) * 9, 16 + (i % 3) * 8, 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  for (let i = 0; i < 30; i += 1) {
+    const x = (i * 211 + Math.floor(state.time * 16)) % FIELD.width;
+    ctx.fillRect(x, FIELD.waterY + 8 + (i % 5) * 8, 18 + (i % 3) * 10, 2);
   }
-  // Lake bed, rocks and weed.
-  ctx.fillStyle = tod.id === 'night' ? '#0a2036' : '#2c5d74';
+  // Lake bed with rocks, then two weed layers so the deep water reads as habitat.
+  ctx.fillStyle = tod.id === 'night' ? '#0c2438' : '#2e637c';
   ctx.beginPath();
   ctx.moveTo(0, FIELD.height);
-  ctx.quadraticCurveTo(400, FIELD.height - 46, 760, FIELD.height - 26);
-  ctx.quadraticCurveTo(1040, FIELD.height - 52, 1280, FIELD.height - 30);
+  ctx.quadraticCurveTo(400, FIELD.height - 52, 760, FIELD.height - 30);
+  ctx.quadraticCurveTo(1040, FIELD.height - 58, 1280, FIELD.height - 34);
   ctx.lineTo(1280, FIELD.height);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = 'rgba(20,60,50,0.75)';
-  for (let i = 0; i < 16; i += 1) {
-    const x = 360 + i * 58 + (i % 4) * 9;
-    const sway = Math.sin(state.time * 1.3 + i * 1.7) * 6;
+  ctx.fillStyle = tod.id === 'night' ? '#122c42' : '#3d748c';
+  for (const [x, w, h] of [[520, 74, 26], [760, 96, 32], [1020, 68, 24], [1180, 84, 30]]) {
     ctx.beginPath();
-    ctx.moveTo(x, FIELD.height - 18);
-    ctx.quadraticCurveTo(x + sway, FIELD.height - 66, x + sway * 1.6, FIELD.height - 96 - (i % 3) * 16);
-    ctx.quadraticCurveTo(x + 7 + sway, FIELD.height - 60, x + 8, FIELD.height - 18);
-    ctx.closePath();
+    ctx.ellipse(x, FIELD.height - 22, w / 2, h / 2, 0, Math.PI, 0);
+    ctx.fill();
+  }
+  for (const [alpha, tall, step] of [[0.5, 120, 74], [0.8, 88, 54]]) {
+    ctx.fillStyle = `rgba(18,64,48,${alpha})`;
+    for (let i = 0; i < 18; i += 1) {
+      const x = 350 + i * step + (i % 4) * 9;
+      const sway = Math.sin(state.time * 1.3 + i * 1.7) * 7;
+      ctx.beginPath();
+      ctx.moveTo(x, FIELD.height - 16);
+      ctx.quadraticCurveTo(x + sway, FIELD.height - tall * 0.6, x + sway * 1.7, FIELD.height - tall - (i % 3) * 18);
+      ctx.quadraticCurveTo(x + 8 + sway, FIELD.height - tall * 0.55, x + 9, FIELD.height - 16);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+}
+
+/** Foreground reeds and rocks framing the bottom corners: the near shore, out of focus. */
+function drawForeground(ctx, state, tod) {
+  const reed = tod.id === 'night' ? 'rgba(10,30,26,0.92)' : 'rgba(24,66,44,0.92)';
+  ctx.strokeStyle = reed;
+  ctx.lineCap = 'round';
+  for (const [baseX, lean] of [[36, 1], [72, 1], [110, 1], [1196, -1], [1232, -1], [1264, -1]]) {
+    for (let i = 0; i < 3; i += 1) {
+      const x = baseX + i * 9 * lean;
+      const sway = Math.sin(state.time * 1.2 + x * 0.05) * 6;
+      ctx.lineWidth = 5 - i;
+      ctx.beginPath();
+      ctx.moveTo(x, FIELD.height);
+      ctx.quadraticCurveTo(x + sway + lean * 8, FIELD.height - 90, x + sway * 1.6 + lean * 18, FIELD.height - 150 - i * 26);
+      ctx.stroke();
+    }
+    // Cattail head.
+    ctx.fillStyle = tod.id === 'night' ? '#241a10' : '#5a3a22';
+    ctx.beginPath();
+    ctx.ellipse(baseX + lean * 16, FIELD.height - 168, 5, 16, lean * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = tod.id === 'night' ? 'rgba(14,26,40,0.95)' : 'rgba(52,84,104,0.95)';
+  for (const [x, w, h] of [[60, 150, 40], [1216, 170, 46]]) {
+    ctx.beginPath();
+    ctx.ellipse(x, FIELD.height + 6, w / 2, h / 2 + 12, 0, Math.PI, 0);
     ctx.fill();
   }
 }
@@ -217,10 +315,10 @@ function drawDock(ctx, tod) {
 /** The rod tip as bent by charge, cast or fight tension; render and line share this point. */
 export function bentRodTip(state, stats) {
   let bend = 0;
-  if (state.phase === 'charge') bend = -state.power * 26;
-  if (state.phase === 'fight' && state.fight) bend = tensionShare(state.fight, stats) * 58;
-  if (state.phase === 'landed') bend = 30;
-  return { x: ROD_TIP.x + bend * 0.7, y: ROD_TIP.y + bend };
+  if (state.phase === 'charge') bend = -state.power * 30;
+  if (state.phase === 'fight' && state.fight) bend = rodBend(tensionShare(state.fight, stats));
+  if (state.phase === 'landed') bend = 34;
+  return { x: ROD_TIP.x + bend * 0.72, y: ROD_TIP.y + bend };
 }
 
 function drawAngler(ctx, state, stats, tod) {
@@ -228,6 +326,12 @@ function drawAngler(ctx, state, stats, tod) {
   const feetY = FIELD.waterY - 16;
   const tip = bentRodTip(state, stats);
   const hand = { x: x + 30, y: feetY - 84 };
+  // The angler stands a quarter larger than life so the hero reads at thumbnail size;
+  // the rod is drawn unscaled afterwards so its tip still meets the line exactly.
+  ctx.save();
+  ctx.translate(x, feetY);
+  ctx.scale(1.24, 1.24);
+  ctx.translate(-x, -feetY);
   // Legs and boots.
   ctx.strokeStyle = '#2e4057';
   ctx.lineWidth = 11;
@@ -257,22 +361,40 @@ function drawAngler(ctx, state, stats, tod) {
   ctx.ellipse(x + 3 + lean, feetY - 124, 22, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillRect(x - 7 + lean, feetY - 136, 20, 12);
-  // Arm to the rod handle, then the rod itself as a bending curve.
+  // Arm to the rod handle.
   ctx.strokeStyle = '#d96f32';
   ctx.lineWidth = 9;
   ctx.beginPath();
   ctx.moveTo(x + 8 + lean, feetY - 96);
   ctx.lineTo(hand.x, hand.y);
   ctx.stroke();
-  ctx.strokeStyle = '#5a3a22';
-  ctx.lineWidth = 5;
+  ctx.restore();
+  // The rod itself, unscaled: a two-segment curve whose bend deepens with tension,
+  // with a reel drum and a tremble when the line is near its limit.
+  const share = state.fight ? tensionShare(state.fight, stats) : 0;
+  const tremble = share > 0.8 ? Math.sin(state.time * 42) * 1.6 : 0;
+  const midX = (hand.x + tip.x) / 2 + tremble;
+  const midY = (hand.y + tip.y) / 2 - 30 + share * 16;
+  ctx.strokeStyle = '#4a2e1a';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(hand.x - 14, hand.y + 8);
-  ctx.quadraticCurveTo((hand.x + tip.x) / 2, (hand.y + tip.y) / 2 - 26, tip.x, tip.y);
+  ctx.moveTo(hand.x - 16, hand.y + 10);
+  ctx.quadraticCurveTo(midX, midY, tip.x, tip.y);
+  ctx.stroke();
+  ctx.strokeStyle = '#7a5230';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(hand.x - 16, hand.y + 9);
+  ctx.quadraticCurveTo(midX, midY - 2, tip.x, tip.y - 1);
   ctx.stroke();
   ctx.fillStyle = '#22304a';
   ctx.beginPath();
-  ctx.arc(hand.x - 4, hand.y + 10, 6, 0, Math.PI * 2);
+  ctx.arc(hand.x - 4, hand.y + 12, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.arc(hand.x - 4, hand.y + 12, 2.6, 0, Math.PI * 2);
   ctx.fill();
   return tip;
 }
@@ -327,8 +449,8 @@ function tailFin(ctx, species, len, h, wag) {
   ctx.beginPath();
   if (s.tail === 'fork') {
     const flowing = species.id === 'aurora-koi';
-    const reach = flowing ? 0.7 : 0.63;
-    const spread = flowing ? 0.78 : 0.6;
+    const reach = flowing ? 0.62 : 0.63;
+    const spread = flowing ? 0.66 : 0.6;
     ctx.moveTo(-len * 0.42, 0);
     ctx.quadraticCurveTo(-len * (reach - 0.08), -h * spread * 0.7 + wag, -len * reach, -h * spread + wag);
     ctx.quadraticCurveTo(-len * 0.53, wag * 0.5, -len * reach, h * spread + wag);
@@ -404,45 +526,58 @@ function bodyMarkings(ctx, species, len, h) {
   bodyPath(ctx, species, len, h);
   ctx.clip();
   if (s.pattern === 'stripe') {
-    // Slanted bands down the flank, dark enough to read at thumbnail size.
-    ctx.fillStyle = 'rgba(146,64,14,0.55)';
+    // Bold slanted bands down the flank, dark enough to read at thumbnail size.
+    ctx.fillStyle = 'rgba(120,48,8,0.78)';
     for (let i = 0; i < 4; i += 1) {
       const x = -len * 0.3 + i * len * 0.17;
       ctx.beginPath();
-      ctx.moveTo(x, -h * 0.62);
-      ctx.lineTo(x + len * 0.07, -h * 0.62);
-      ctx.lineTo(x + len * 0.03, h * 0.62);
-      ctx.lineTo(x - len * 0.04, h * 0.62);
+      ctx.moveTo(x, -h * 0.66);
+      ctx.lineTo(x + len * 0.095, -h * 0.66);
+      ctx.lineTo(x + len * 0.045, h * 0.66);
+      ctx.lineTo(x - len * 0.05, h * 0.66);
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = 'rgba(255,243,214,0.75)';
-    ctx.fillRect(-len * 0.44, -h * 0.07, len * 0.88, h * 0.14);
+    ctx.fillStyle = 'rgba(255,243,214,0.9)';
+    ctx.fillRect(-len * 0.44, -h * 0.08, len * 0.88, h * 0.16);
   } else if (s.pattern === 'scales') {
-    ctx.strokeStyle = 'rgba(90,45,10,0.55)';
-    ctx.lineWidth = 2;
+    // Big overlapping gold-rimmed scales: a carp at a glance, even small.
+    ctx.strokeStyle = 'rgba(70,32,6,0.7)';
+    ctx.lineWidth = Math.max(2, len * 0.016);
     for (let row = 0; row < 3; row += 1) {
-      const y = -h * 0.22 + row * h * 0.22;
+      const y = -h * 0.24 + row * h * 0.24;
       for (let i = 0; i < 5; i += 1) {
         ctx.beginPath();
-        ctx.arc(-len * 0.28 + i * len * 0.12 + (row % 2) * len * 0.06, y, h * 0.2, -1.15, 1.15);
+        ctx.arc(-len * 0.28 + i * len * 0.12 + (row % 2) * len * 0.06, y, h * 0.23, -1.15, 1.15);
+        ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = 'rgba(255,214,140,0.55)';
+    ctx.lineWidth = Math.max(1.2, len * 0.008);
+    for (let row = 0; row < 3; row += 1) {
+      const y = -h * 0.24 + row * h * 0.24;
+      for (let i = 0; i < 5; i += 1) {
+        ctx.beginPath();
+        ctx.arc(-len * 0.28 + i * len * 0.12 + (row % 2) * len * 0.06, y - 2, h * 0.23, -1.15, 1.15);
         ctx.stroke();
       }
     }
   } else if (s.pattern === 'spots') {
-    ctx.fillStyle = 'rgba(230,245,200,0.85)';
+    ctx.fillStyle = 'rgba(238,248,205,0.95)';
     for (let row = 0; row < 2; row += 1) {
-      const y = row === 0 ? -h * 0.16 : h * 0.18;
+      const y = row === 0 ? -h * 0.17 : h * 0.19;
       for (let i = 0; i < 6; i += 1) {
         ctx.beginPath();
-        ctx.ellipse(-len * 0.32 + i * len * 0.11 + row * len * 0.05, y, len * 0.034, h * 0.11, 0, 0, Math.PI * 2);
+        ctx.ellipse(-len * 0.32 + i * len * 0.11 + row * len * 0.05, y, len * 0.045, h * 0.15, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   } else if (s.pattern === 'plain') {
-    // The minnow's silvery lateral line.
-    ctx.fillStyle = 'rgba(110,145,165,0.55)';
-    ctx.fillRect(-len * 0.44, -h * 0.06, len * 0.88, h * 0.12);
+    // The minnow's silver flash: a bright lateral band with a darker back above it.
+    ctx.fillStyle = 'rgba(90,130,155,0.65)';
+    ctx.fillRect(-len * 0.46, -h * 0.5, len * 0.92, h * 0.3);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fillRect(-len * 0.44, -h * 0.09, len * 0.88, h * 0.18);
   } else if (s.pattern === 'whiskers') {
     ctx.fillStyle = 'rgba(28,38,66,0.28)';
     for (const [px, py, rx, ry] of [[-0.2, -0.14, 0.13, 0.2], [0.02, 0.1, 0.16, 0.22], [-0.34, 0.08, 0.1, 0.16]]) {
@@ -453,9 +588,9 @@ function bodyMarkings(ctx, species, len, h) {
   } else if (s.pattern === 'aurora') {
     // Bold overlapping patches: coral among the aurora colours, unmistakably a koi.
     const patches = [
-      ['#f2784b', 0.17, -0.12, 0.14, 0.3], ['#7fe3c3', -0.13, 0.08, 0.15, 0.32],
-      ['#f2a7c3', 0.0, -0.2, 0.12, 0.26], ['#f7d774', -0.29, -0.08, 0.11, 0.26],
-      ['#8ec9f2', -0.03, 0.18, 0.11, 0.24], ['#f2784b', -0.24, 0.16, 0.08, 0.18],
+      ['#f2602e', 0.18, -0.13, 0.17, 0.36], ['#4fd8b4', -0.13, 0.08, 0.18, 0.38],
+      ['#ef8fb8', 0.0, -0.22, 0.15, 0.3], ['#f7c93e', -0.3, -0.09, 0.14, 0.32],
+      ['#6fb7f2', -0.03, 0.2, 0.14, 0.28], ['#f2602e', -0.25, 0.18, 0.1, 0.22],
     ];
     for (const [colour, px, py, rx, ry] of patches) {
       ctx.fillStyle = colour;
@@ -471,15 +606,15 @@ function bodyMarkings(ctx, species, len, h) {
 function barbels(ctx, species, len, h) {
   ctx.lineCap = 'round';
   if (species.id === 'moon-catfish') {
-    ctx.strokeStyle = '#e8eefc';
-    ctx.lineWidth = Math.max(2, len * 0.02);
+    ctx.strokeStyle = '#eef4ff';
+    ctx.lineWidth = Math.max(2, len * 0.019);
     const whiskers = [
-      [-0.06, -0.3, -0.34], [0.02, -0.42, -0.5], [0.16, 0.42, 0.56], [0.24, 0.3, 0.4],
+      [-0.06, -0.26, -0.3], [0.02, -0.36, -0.44], [0.16, 0.36, 0.48], [0.24, 0.26, 0.34],
     ];
     for (const [fromY, midY, endY] of whiskers) {
       ctx.beginPath();
       ctx.moveTo(len * 0.5, h * fromY);
-      ctx.quadraticCurveTo(len * 0.68, h * midY, len * 0.82, h * endY);
+      ctx.quadraticCurveTo(len * 0.63, h * midY, len * 0.74, h * endY);
       ctx.stroke();
     }
   } else if (species.id === 'aurora-koi') {
@@ -554,7 +689,7 @@ export function drawFish(ctx, species, x, y, len, dir, flap, leap) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(dir, 1);
-  if (leap > 0) ctx.rotate(-0.5 * leap * dir);
+  if (leap > 0) ctx.rotate(-0.36 * leap * dir);
   if (species.id === 'glass-eel') {
     drawEel(ctx, species, len, h, flap);
     ctx.restore();
@@ -570,6 +705,11 @@ export function drawFish(ctx, species, x, y, len, dir, flap, leap) {
   ctx.fillStyle = bodyGrad;
   bodyPath(ctx, species, len, h);
   ctx.fill();
+  // A soft dark outline so every species keeps its silhouette against bright water.
+  ctx.strokeStyle = 'rgba(16,34,52,0.45)';
+  ctx.lineWidth = Math.max(1.6, len * 0.012);
+  bodyPath(ctx, species, len, h);
+  ctx.stroke();
   bodyMarkings(ctx, species, len, h);
   // Pectoral fin behind the gill: broad on the catfish, flowing pink on the koi.
   ctx.fillStyle = s.fin;
@@ -621,16 +761,28 @@ export function drawFish(ctx, species, x, y, len, dir, flap, leap) {
 function drawLineAndBobber(ctx, state, stats, tip) {
   let end = null;
   if (state.phase === 'flight' && state.flight) end = { x: state.flight.x, y: state.flight.y };
-  else if (state.phase === 'fight' && state.fishPos) end = { x: state.fishPos.x - 10, y: state.fishPos.y - 6 };
+  else if (state.phase === 'fight' && state.fishPos) end = { x: state.fishPos.x + state.fishPos.dir * 64, y: state.fishPos.y - 4 };
   else if (state.bobber) end = { x: state.bobber.x, y: state.bobber.y + state.bobber.dip * 14 };
   if (end === null) return;
   const share = state.fight ? tensionShare(state.fight, stats) : 0;
-  const sag = (1 - Math.min(1, share)) * 42 + (state.phase === 'wait' ? 26 : 8);
-  ctx.strokeStyle = share > 0.82 ? '#ff5a4e' : share > 0.55 ? '#ffd166' : 'rgba(240,248,255,0.9)';
-  ctx.lineWidth = share > 0.82 ? 3 : 2;
+  const sag = lineSag(share, state.phase);
+  // Near the limit the line trembles and glows red: tension you can see, not just meter.
+  const tremble = share > 0.78 ? Math.sin(state.time * 46) * 2.2 : 0;
+  const midX = (tip.x + end.x) / 2 + tremble;
+  const midY = Math.max(tip.y, end.y) + sag;
+  if (share > 0.6) {
+    ctx.strokeStyle = share > 0.82 ? 'rgba(255,90,78,0.3)' : 'rgba(255,209,102,0.28)';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(tip.x, tip.y);
+    ctx.quadraticCurveTo(midX, midY, end.x, end.y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = share > 0.82 ? '#ff5a4e' : share > 0.55 ? '#ffd166' : 'rgba(240,248,255,0.95)';
+  ctx.lineWidth = share > 0.82 ? 3.4 : 2.4;
   ctx.beginPath();
   ctx.moveTo(tip.x, tip.y);
-  ctx.quadraticCurveTo((tip.x + end.x) / 2, Math.max(tip.y, end.y) + sag, end.x, end.y);
+  ctx.quadraticCurveTo(midX, midY, end.x, end.y);
   ctx.stroke();
   if (state.phase === 'flight') {
     ctx.fillStyle = '#ffd166';
@@ -644,26 +796,32 @@ function drawLineAndBobber(ctx, state, stats, tip) {
     const biting = state.phase === 'wait' && state.wait && state.wait.stage === 'bite';
     const by = FIELD.waterY - 4 + dip * 14 + Math.sin(state.time * 2.4) * 1.6;
     if (biting) {
+      // A warm strike glow so the plunge reads even on night water.
+      const glow = ctx.createRadialGradient(end.x, FIELD.waterY, 4, end.x, FIELD.waterY, 120);
+      glow.addColorStop(0, 'rgba(255,215,120,0.4)');
+      glow.addColorStop(1, 'rgba(255,215,120,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(end.x - 120, FIELD.waterY - 70, 240, 140);
       const spread = (state.time * 1.6) % 1;
-      for (const [radius, alpha] of [[22 + spread * 26, 0.9 - spread * 0.5], [40 + spread * 34, 0.55 - spread * 0.3]]) {
+      for (const [radius, alpha] of [[30 + spread * 36, 0.95 - spread * 0.5], [56 + spread * 48, 0.6 - spread * 0.3], [84 + spread * 40, 0.35 - spread * 0.2]]) {
         ctx.strokeStyle = `rgba(255,255,255,${Math.max(0.12, alpha)})`;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3.4;
         ctx.beginPath();
         ctx.ellipse(end.x, FIELD.waterY + 3, radius, radius * 0.24, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.beginPath();
-      ctx.ellipse(end.x, FIELD.waterY + 2, 15, 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(end.x, FIELD.waterY + 2, 20, 4.6, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.fillStyle = '#e5534b';
     ctx.beginPath();
-    ctx.arc(end.x, by, 11, Math.PI, 0);
+    ctx.arc(end.x, by, 13, Math.PI, 0);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(end.x, by, 11, 0, Math.PI);
+    ctx.arc(end.x, by, 13, 0, Math.PI);
     ctx.fill();
     ctx.strokeStyle = '#22304a';
     ctx.lineWidth = 2;
@@ -703,23 +861,68 @@ function drawAimGuide(ctx, state, stats, tip) {
 }
 
 function drawParticles(ctx, state) {
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  // Expanding rings, each with a faint foam disc inside while it is young.
   for (const r of state.ripples) {
     ctx.globalAlpha = r.alpha;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.ellipse(r.x, r.y, r.r, r.r * 0.24, 0, 0, Math.PI * 2);
     ctx.stroke();
+    if (r.r < r.max * 0.45) {
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, r.r * 0.6, r.r * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.globalAlpha = 1;
+  // Droplets: teardrops stretched along their fall.
   ctx.fillStyle = 'rgba(235,250,255,0.95)';
   for (const s of state.splashes) {
     ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
     ctx.beginPath();
-    ctx.arc(s.x, s.y, 3.4, 0, Math.PI * 2);
+    ctx.ellipse(s.x, s.y, s.r * 0.72, s.r * 1.25, Math.atan2(s.vx, -s.vy) * 0.4, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // Rising bubbles with a bright rim.
+  for (const b of state.bubbles) {
+    ctx.strokeStyle = 'rgba(220,245,255,0.75)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(b.x - b.r * 0.32, b.y - b.r * 0.32, Math.max(0.8, b.r * 0.28), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Coin pops: the catch's worth floating off the creel.
+  for (const p of state.coinPops) {
+    const fade = Math.min(1, p.life / 0.5);
+    ctx.globalAlpha = fade;
+    ctx.font = `700 30px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(9,20,36,0.9)';
+    ctx.strokeText(p.text, p.x, p.y);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** A soft shadow under a fish, so it sits in the water instead of floating on it. */
+function drawFishShadow(ctx, x, y, len, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#0a2438';
+  ctx.beginPath();
+  ctx.ellipse(x, y + len * 0.34, len * 0.42, len * 0.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 export function createRenderer(canvas) {
@@ -751,21 +954,38 @@ export function createRenderer(canvas) {
     drawSpotScenery(ctx, state, tod);
     drawWater(ctx, state, tod);
     for (const a of state.ambient) {
-      ctx.globalAlpha = 0.55;
-      drawFish(ctx, a.species, a.x, a.y + Math.sin(a.phase) * 5, (32 + a.kg * 30) * (a.species.shape.scale ?? 1), a.dir, a.phase * 3, 0);
+      const len = (52 + a.kg * 44) * (a.species.shape.scale ?? 1);
+      const y = a.y + Math.sin(a.phase) * 5;
+      drawFishShadow(ctx, a.x, y, len, 0.16);
+      ctx.globalAlpha = 0.82;
+      drawFish(ctx, a.species, a.x, y, len, a.dir, a.phase * 3, 0);
     }
     ctx.globalAlpha = 1;
     if (state.fishPos && (state.phase === 'wait' || state.phase === 'fight' || state.phase === 'landed')) {
       const fp = state.fishPos;
-      const len = (52 + Math.min(150, fp.kg * 24)) * (fp.species.shape.scale ?? 1);
-      if (fp.leap > 0.4) {
-        // A leaping fish catches the light: a soft halo so the moment reads at thumbnail size.
+      // The hooked fish is the hero: drawn large, larger still when it breaks the surface.
+      const heroBoost = state.phase === 'fight' ? 1.22 + fp.leap * 0.28 : 1.12;
+      const len = (64 + Math.min(190, fp.kg * 30)) * (fp.species.shape.scale ?? 1) * heroBoost;
+      if (fp.y > FIELD.waterY - 10) drawFishShadow(ctx, fp.x, Math.min(fp.y, FIELD.waterY + 120), len, 0.22);
+      if (fp.leap > 0.35) {
+        // A leaping fish catches the light: a warm halo so the moment reads at thumbnail size.
         ctx.save();
-        ctx.globalAlpha = 0.32 * fp.leap;
+        ctx.globalAlpha = 0.2 * fp.leap;
         ctx.fillStyle = '#ffe9a8';
         ctx.beginPath();
-        ctx.ellipse(fp.x, fp.y, len * 0.72, len * 0.34, 0, 0, Math.PI * 2);
+        ctx.ellipse(fp.x, fp.y, len * 0.58, len * 0.27, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+        // Spray sheet under the leap: the water it just left, still falling.
+        ctx.save();
+        ctx.globalAlpha = 0.5 * fp.leap;
+        ctx.fillStyle = 'rgba(240,252,255,0.9)';
+        for (let i = 0; i < 7; i += 1) {
+          const sx = fp.x - len * 0.3 + i * len * 0.1;
+          ctx.beginPath();
+          ctx.ellipse(sx, FIELD.waterY - 6 - (i % 3) * 7, 4.5, 9 + (i % 2) * 5, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
       drawFish(ctx, fp.species, fp.x, fp.y, len, fp.dir, state.time * (state.phase === 'fight' ? 14 : 5), fp.leap);
@@ -775,6 +995,7 @@ export function createRenderer(canvas) {
     drawAimGuide(ctx, state, stats, tip);
     drawLineAndBobber(ctx, state, stats, tip);
     drawParticles(ctx, state);
+    drawForeground(ctx, state, tod);
     if (tod.dark > 0) {
       ctx.fillStyle = `rgba(6,12,30,${tod.dark * 0.16})`;
       ctx.fillRect(0, 0, FIELD.width, FIELD.height);

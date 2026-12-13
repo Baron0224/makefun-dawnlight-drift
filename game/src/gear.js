@@ -43,6 +43,25 @@ export function deriveStats(gear) {
   };
 }
 
+/**
+ * The numbers one gear tier changes, written for the shop card: what you own now, and
+ * what the next tier would make of it. Depth the player can read before spending.
+ */
+export function statLine(kind, ownedTier, nextTierOrNull) {
+  const fmt = (n) => (Number.isInteger(n) ? `${n}` : n.toFixed(2).replace(/0$/, ''));
+  if (kind === 'rod') {
+    const now = `Cast ${ownedTier.castSpeed} · Reel ${fmt(ownedTier.reelSpeed)} m/s`;
+    return nextTierOrNull ? `${now} → Cast ${nextTierOrNull.castSpeed} · Reel ${fmt(nextTierOrNull.reelSpeed)}` : now;
+  }
+  if (kind === 'line') {
+    const now = `Tension cap ${ownedTier.tensionLimit}`;
+    return nextTierOrNull ? `${now} → ${nextTierOrNull.tensionLimit} before it snaps` : now;
+  }
+  const strike = (t) => (0.55 + t.strikeBonus).toFixed(2);
+  const now = `Strike ${strike(ownedTier)}s · Rare ×${fmt(ownedTier.rareBias)}`;
+  return nextTierOrNull ? `${now} → Strike ${strike(nextTierOrNull)}s · Rare ×${fmt(nextTierOrNull.rareBias)}` : now;
+}
+
 /** The next tier up for one kind of gear, or null when the best is already owned. */
 export function nextTier(gear, kind) {
   const entry = GEAR_KINDS.find((g) => g.kind === kind);

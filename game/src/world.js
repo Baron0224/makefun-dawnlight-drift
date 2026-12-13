@@ -9,6 +9,7 @@ import { castZone, chargePower, clampAngle, createFlight, landingDistanceM, step
 import { FIGHT_ESCAPED, FIGHT_LANDED, FIGHT_RUN_START, FIGHT_RUN_WARN, FIGHT_SNAPPED, createFight, stepFight } from './fight.js';
 import { buyGear, creelValue, deriveStats, sellCreel } from './gear.js';
 import { randInt, randRange } from './random.js';
+import { makeBubble, makeCoinPop, makeRing, makeSplash, stepParticles as stepParticlesState } from './particles.js';
 import { SPECIES, fishLengthPx, fishValue, pickSpecies, rollWeight, speciesById } from './species.js';
 
 export const EV_CAST = 1;
@@ -57,6 +58,8 @@ export function createWorld(random) {
     message: 'Aim with the mouse. Hold to charge, release to cast.',
     ripples: [],
     splashes: [],
+    bubbles: [],
+    coinPops: [],
     ambient: [],
     lastCatch: null,
     daySummary: null,
@@ -65,13 +68,13 @@ export function createWorld(random) {
 
   for (let i = 0; i < AMBIENT_COUNT; i += 1) {
     state.ambient.push({
-      species: SPECIES[randInt(random, 0, 3)],
+      species: SPECIES[randInt(random, 0, 5)],
       x: randRange(random, 380, 1240),
-      y: randRange(random, FIELD.waterY + 60, FIELD.height - 70),
+      y: randRange(random, FIELD.waterY + 54, FIELD.height - 84),
       dir: random() < 0.5 ? -1 : 1,
       speed: randRange(random, 14, 34),
       phase: randRange(random, 0, 6.28),
-      kg: randRange(random, 0.2, 1.6),
+      kg: randRange(random, 0.3, 2.6),
     });
   }
 
@@ -84,20 +87,19 @@ export function createWorld(random) {
   }
 
   function addRipple(x, big) {
-    state.ripples.push({ x, y: FIELD.waterY + 3, r: big ? 8 : 4, max: big ? 64 : 30, alpha: 0.85 });
+    state.ripples.push(makeRing(x, big));
   }
 
   function addSplash(x, count, power) {
-    for (let i = 0; i < count; i += 1) {
-      state.splashes.push({
-        x: x + randRange(random, -10, 10),
-        y: FIELD.waterY,
-        vx: randRange(random, -70, 70) * power,
-        vy: randRange(random, -260, -90) * power,
-        life: randRange(random, 0.35, 0.7),
-        maxLife: 0.7,
-      });
-    }
+    state.splashes.push(...makeSplash(random, x, count, power));
+  }
+
+  function addBubbles(x, y, count) {
+    for (let i = 0; i < count; i += 1) state.bubbles.push(makeBubble(random, x, y));
+  }
+
+  function addCoinPop(x, y, value) {
+    state.coinPops.push(makeCoinPop(x, y, value));
   }
 
   function recordCatch(species, kg) {
@@ -276,18 +278,22 @@ export function createWorld(random) {
       addSplash(state.fishPos?.x ?? state.bobber.x, 10, 0.9);
     }
     const fx = Math.min(FIELD.width - 60, ROD_TIP.x + fight.dist * PIXELS_PER_METRE);
-    const nearSurface = fight.dist < 7.5;
+    const nearSurface = fight.dist < 9;
     const leapCycle = nearSurface ? Math.max(0, Math.sin(fight.time * 2.4)) ** 3 : 0;
     state.fishPos = {
       x: fx,
-      y: FIELD.waterY + 36 + Math.sin(fight.time * 3.1) * 9 - leapCycle * 46,
+      y: FIELD.waterY + 30 + Math.sin(fight.time * 3.1) * 9 - leapCycle * 78,
       dir: fight.runPhase === 'run' ? 1 : -1,
       leap: leapCycle,
       species: fight.species,
       kg: fight.kg,
     };
     if (state.bobber) state.bobber.x = fx;
-    if (leapCycle > 0.92 && random() < 0.3) addSplash(fx, 7, 1.1);
+    if (leapCycle > 0.9 && random() < 0.35) {
+      addSplash(fx, 9, 1.2);
+      addBubbles(fx, FIELD.waterY + 40, 3);
+    }
+    if (fight.runPhase === 'run' && random() < 0.12) addBubbles(fx, state.fishPos.y + 16, 2);
 
     if (fight.done === FIGHT_LANDED) {
       const entry = recordCatch(fight.species, fight.kg);
@@ -300,8 +306,12 @@ export function createWorld(random) {
       );
       state.message = 'In the creel. Sell it at the shop (S) when you like.';
       state.phaseTimer = 2.2;
-      addSplash(ROD_TIP.x + 30, 22, 1.3);
-      addRipple(ROD_TIP.x + 30, true);
+      // The catch lands with weight: spray at the dock, a ring, and its worth floating up.
+      addSplash(ROD_TIP.x - 40, 26, 1.35);
+      addSplash(ROD_TIP.x + 30, 14, 1.0);
+      addRipple(ROD_TIP.x - 40, true);
+      addBubbles(ROD_TIP.x - 40, FIELD.waterY + 46, 5);
+      addCoinPop(128, FIELD.waterY - 74, entry.value);
       events |= EV_LAND;
     } else if (fight.done === FIGHT_SNAPPED) {
       state.phase = 'lost';
@@ -366,18 +376,10 @@ export function createWorld(random) {
   }
 
   function stepParticles(dt) {
-    for (const r of state.ripples) {
-      r.r += dt * 46;
-      r.alpha = Math.max(0, 0.85 * (1 - r.r / r.max));
+    stepParticlesState(state, dt);
+    if (state.phase === 'wait' && state.fishPos && random() < 0.03) {
+      addBubbles(state.fishPos.x, state.fishPos.y + 12, 1);
     }
-    state.ripples = state.ripples.filter((r) => r.r < r.max);
-    for (const s of state.splashes) {
-      s.vy += 620 * dt;
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.life -= dt;
-    }
-    state.splashes = state.splashes.filter((s) => s.life > 0 && s.y < FIELD.waterY + 26);
     for (const a of state.ambient) {
       a.x += a.dir * a.speed * dt;
       a.phase += dt * 2;
@@ -430,8 +432,8 @@ export function createWorld(random) {
     } else if (state.phase === 'landed' || state.phase === 'lost') {
       state.phaseTimer -= dt;
       if (state.phase === 'landed' && state.fishPos) {
-        state.fishPos.x += (ROD_TIP.x + 66 - state.fishPos.x) * Math.min(1, dt * 5);
-        state.fishPos.y += (FIELD.waterY - 58 - state.fishPos.y) * Math.min(1, dt * 5);
+        state.fishPos.x += (140 - state.fishPos.x) * Math.min(1, dt * 5);
+        state.fishPos.y += (FIELD.waterY - 64 - state.fishPos.y) * Math.min(1, dt * 5);
         state.fishPos.leap = 1;
       }
       if (state.phaseTimer <= 0) finishCastPhase();
@@ -466,5 +468,5 @@ export function createWorld(random) {
     return fishLengthPx(species, kg);
   }
 
-  return { state, step, stats, addCatch, startFightWith, openShop, endDay, nextDay, fishLength, addSplash, addRipple };
+  return { state, step, stats, addCatch, startFightWith, openShop, endDay, nextDay, fishLength, addSplash, addRipple, addBubbles, addCoinPop };
 }

@@ -113,3 +113,21 @@ export function stepFight(fight, reeling, dt, stats, random) {
 export function tensionShare(fight, stats) {
   return Math.min(1.15, fight.tension / stats.tensionLimit);
 }
+
+/**
+ * How far the line sags below the straight rod-to-fish chord, in pixels. A slack line
+ * hangs in a deep curve; as tension climbs the curve pulls straight and sings. The sag
+ * falls off with the square of the remaining slack, so the last of the curve vanishes
+ * exactly when the line is about to snap — the player reads danger in the line itself.
+ */
+export function lineSag(share, phase) {
+  const slack = Math.max(0, 1 - Math.min(1, share));
+  if (phase === 'wait') return 8 + slack * slack * 30;
+  return 6 + slack * slack * 52;
+}
+
+/** Rod bend in pixels for a tension share: gentle at rest, deep and trembling near the limit. */
+export function rodBend(share) {
+  const s = Math.min(1, Math.max(0, share));
+  return s * s * 44 + s * 30;
+}

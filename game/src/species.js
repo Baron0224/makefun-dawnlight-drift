@@ -97,5 +97,5 @@ export function fishValue(species, kg) {
 /** Drawn length in pixels for a fish of this weight: bigger fish visibly fill more frame. */
 export function fishLengthPx(species, kg) {
   const share = (kg - species.minKg) / Math.max(0.01, species.maxKg - species.minKg);
-  return 46 + share * 120 + Math.min(40, kg * 7);
+  return 58 + share * 150 + Math.min(52, kg * 9);
 }

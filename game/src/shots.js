@@ -6,12 +6,26 @@
 // what the day was worth.
 
 import { FIELD, STEP } from './config.js';
+import { speciesById } from './species.js';
 
 const IDLE = { angle: null, angleDelta: 0, held: false, pressed: false, action: null };
 
 function stepSeconds(world, seconds, input) {
   const steps = Math.round(seconds / STEP);
   for (let i = 0; i < steps; i += 1) world.step(STEP, input);
+}
+
+/** Compose the background fish so every frame shows the lake's variety at readable sizes. */
+function composeAmbient(state, placements) {
+  state.ambient = placements.map(([id, x, y, dir, kg], i) => ({
+    species: speciesById(id),
+    x,
+    y,
+    dir,
+    speed: 0,
+    phase: i * 1.31,
+    kg,
+  }));
 }
 
 /** A careful hand: reel while the line is safe, let go the moment a run is coming. */
@@ -36,7 +50,7 @@ function stageCover(world) {
   world.addCatch('reed-pike', 2.05);
   s.castsToday = 7;
   s.dayEarned = 96;
-  world.startFightWith('aurora-koi', 2.84, 6.8);
+  world.startFightWith('aurora-koi', 3.4, 6.8);
   // Fight it honestly until the koi is mid-leap with the line singing in the green band.
   for (let i = 0; i < 60 * 14; i += 1) {
     world.step(STEP, carefulHand(world));
@@ -44,18 +58,45 @@ function stageCover(world) {
     if (!f || f.done !== 0) break;
     if (f.time > 3.1 && s.fishPos && s.fishPos.leap > 0.85 && f.tension > 45 && f.tension < 80) break;
   }
-  s.banner = { text: 'AURORA KOI!', sub: '2.84 kg · the dawn fish of the deep channel', timer: 99 };
+  s.banner = { text: 'AURORA KOI!', sub: '3.40 kg · the dawn fish of the deep channel', timer: 99 };
   s.message = 'The rare one! Hold to reel — let go when it runs.';
   stepSeconds(world, 0.12, IDLE);
   if (s.fishPos) {
-    // Freeze the leap at its apex, body clear of the surface, spray still in the air.
-    s.fishPos.y = FIELD.waterY - 14;
+    // Freeze the leap at its apex, centre-frame and clear of the surface, spray in the air.
+    s.fishPos.x = 706;
+    s.fishPos.y = FIELD.waterY - 46;
     s.fishPos.leap = 1;
-    world.addSplash(s.fishPos.x, 26, 1.35);
-    world.addSplash(s.fishPos.x - 34, 10, 0.9);
+    s.fishPos.dir = 1;
+    world.addSplash(s.fishPos.x, 34, 1.5);
+    world.addSplash(s.fishPos.x - 44, 14, 1.0);
+    world.addSplash(s.fishPos.x + 38, 10, 0.85);
     world.addRipple(s.fishPos.x, true);
-    world.addRipple(s.fishPos.x - 52, false);
+    world.addRipple(s.fishPos.x - 64, false);
+    world.addBubbles(s.fishPos.x, FIELD.waterY + 44, 6);
   }
+  // Let the spray rise, then settle the line in the green band: calm, reeling, winning.
+  stepSeconds(world, 0.16, IDLE);
+  if (s.fight) {
+    s.fight.tension = 64;
+    s.fight.runPhase = 'calm';
+    s.fight.stamina = s.fight.maxStamina * 0.55;
+  }
+  if (s.fishPos) {
+    s.fishPos.x = 716;
+    s.fishPos.y = FIELD.waterY - 40;
+    s.fishPos.leap = 1;
+    s.fishPos.dir = 1;
+  }
+  // The pike just landed still pays out over the creel: the day's worth, mid-float.
+  world.addCoinPop(128, FIELD.waterY - 96, 61);
+  composeAmbient(s, [
+    ['reed-pike', 540, 444, 1, 2.0],
+    ['amber-darter', 1024, 404, -1, 0.65],
+    ['moon-catfish', 968, 542, -1, 2.5],
+    ['glass-eel', 1105, 642, -1, 0.85], // low right, clear of the meter's side text
+    ['pebble-minnow', 1150, 478, -1, 0.24],
+    ['copper-carp', 436, 526, 1, 1.7],
+  ]);
 }
 
 function stageFight(world) {
@@ -68,7 +109,7 @@ function stageFight(world) {
   world.addCatch('copper-carp', 1.87);
   world.addCatch('amber-darter', 0.44);
   s.castsToday = 5;
-  world.startFightWith('reed-pike', 3.42, 11.5);
+  world.startFightWith('reed-pike', 4.0, 11.5);
   stepSeconds(world, 1.1, { ...IDLE, held: true });
   const f = s.fight;
   f.runPhase = 'run';
@@ -82,15 +123,33 @@ function stageFight(world) {
   stepSeconds(world, 0.1, IDLE);
   if (s.fight) s.fight.tension = 94;
   if (s.fishPos) {
-    // The pike thrashes at the surface, head up, spray flying: the run made visible.
-    s.fishPos.y = FIELD.waterY + 12;
-    s.fishPos.leap = 0.5;
+    // The pike thrashes half out of the water, head up, spray flying: the run made visible.
+    s.fishPos.x = 762;
+    s.fishPos.y = FIELD.waterY - 8;
+    s.fishPos.leap = 0.68;
     s.fishPos.dir = 1;
-    world.addSplash(s.fishPos.x, 28, 1.45);
-    world.addSplash(s.fishPos.x + 30, 12, 1.0);
+    world.addSplash(s.fishPos.x, 36, 1.55);
+    world.addSplash(s.fishPos.x + 42, 14, 1.05);
+    world.addSplash(s.fishPos.x - 36, 10, 0.9);
     world.addRipple(s.fishPos.x, true);
-    world.addRipple(s.fishPos.x - 40, false);
+    world.addRipple(s.fishPos.x - 56, false);
+    world.addBubbles(s.fishPos.x - 20, FIELD.waterY + 40, 5);
   }
+  stepSeconds(world, 0.15, IDLE);
+  if (s.fight) s.fight.tension = 94;
+  if (s.fishPos) {
+    s.fishPos.x = 762;
+    s.fishPos.y = FIELD.waterY - 8;
+    s.fishPos.leap = 0.68;
+    s.fishPos.dir = 1;
+  }
+  composeAmbient(s, [
+    ['copper-carp', 520, 470, 1, 2.4],
+    ['amber-darter', 1040, 430, -1, 0.6],
+    ['glass-eel', 1105, 642, -1, 0.95],
+    ['pebble-minnow', 1140, 520, -1, 0.22],
+    ['moon-catfish', 1010, 556, -1, 2.4],
+  ]);
 }
 
 function stageLog(world) {
@@ -140,9 +199,26 @@ function stageBite(world) {
     if (!s.wait && s.phase === 'aim') break;
   }
   // A fifth of a second into the strike window: rings spreading, spray up, bobber under,
-  // the carp at the bait and the strike still there to be taken.
+  // the carp breaking the surface at the bait and the strike still there to be taken.
   stepSeconds(world, 0.22, IDLE);
-  if (s.bobber) world.addRipple(s.bobber.x, false);
+  if (s.bobber) {
+    world.addRipple(s.bobber.x, true);
+    world.addRipple(s.bobber.x, false);
+    world.addSplash(s.bobber.x, 16, 0.95);
+    world.addBubbles(s.bobber.x + 24, FIELD.waterY + 34, 5);
+  }
+  stepSeconds(world, 0.12, IDLE);
+  if (s.fishPos && s.bobber) {
+    s.fishPos.x = s.bobber.x + 52;
+    s.fishPos.y = FIELD.waterY + 14;
+    s.fishPos.leap = 0.3;
+  }
+  composeAmbient(s, [
+    ['moon-catfish', 560, 520, 1, 3.6],
+    ['glass-eel', 1020, 560, -1, 1.1],
+    ['reed-pike', 460, 420, 1, 1.9],
+    ['amber-darter', 1120, 440, -1, 0.55],
+  ]);
 }
 
 /** Set `world` to the named scene (cover, fight, log or bite; anything else is cover). */

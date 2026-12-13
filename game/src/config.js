@@ -14,10 +14,10 @@ export const PIXELS_PER_METRE = 27;
 export const CASTS_PER_DAY = 12;
 
 export const TIME_OF_DAY = [
-  { id: 'dawn', name: 'Dawn', skyTop: '#7fb8dd', skyMid: '#f7c98b', skyLow: '#ffb37d', waterTop: '#3d93b8', waterDeep: '#173f5c', sun: '#fff3b0', sunX: 1010, sunY: 238, sunR: 34, dark: 0 },
-  { id: 'noon', name: 'Noon', skyTop: '#4db2ef', skyMid: '#9fd9f7', skyLow: '#d9f4ff', waterTop: '#35a6dd', waterDeep: '#17608c', sun: '#fffbe0', sunX: 880, sunY: 84, sunR: 40, dark: 0 },
-  { id: 'dusk', name: 'Dusk', skyTop: '#4a3f78', skyMid: '#b85c68', skyLow: '#f08a4b', waterTop: '#40608e', waterDeep: '#16283f', sun: '#ffb37d', sunX: 1050, sunY: 252, sunR: 38, dark: 0.35 },
-  { id: 'night', name: 'Night', skyTop: '#0a1830', skyMid: '#16294d', skyLow: '#24406b', waterTop: '#173d5e', waterDeep: '#081a2c', sun: '#e8f1ff', sunX: 980, sunY: 92, sunR: 26, dark: 0.7 },
+  { id: 'dawn', name: 'Dawn', skyTop: '#5f9fd0', skyMid: '#f9c489', skyLow: '#ff9e66', waterTop: '#2f8fb4', waterDeep: '#123a56', sun: '#fff3b0', sunX: 948, sunY: 232, sunR: 40, dark: 0 },
+  { id: 'noon', name: 'Noon', skyTop: '#3ea9ec', skyMid: '#9fd9f7', skyLow: '#d9f4ff', waterTop: '#2ea3da', waterDeep: '#155c88', sun: '#fffbe0', sunX: 880, sunY: 84, sunR: 42, dark: 0 },
+  { id: 'dusk', name: 'Dusk', skyTop: '#41346e', skyMid: '#c45a5e', skyLow: '#f58c46', waterTop: '#3c5f8c', waterDeep: '#132740', sun: '#ffb37d', sunX: 1050, sunY: 244, sunR: 42, dark: 0.3 },
+  { id: 'night', name: 'Night', skyTop: '#081426', skyMid: '#14284c', skyLow: '#274a78', waterTop: '#1a4468', waterDeep: '#0a2038', sun: '#e8f1ff', sunX: 980, sunY: 92, sunR: 28, dark: 0.55 },
 ];
 
 export const SPOTS = [
