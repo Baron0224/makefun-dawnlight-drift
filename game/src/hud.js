@@ -1,0 +1,344 @@
+// Everything the player reads: the top bar (day, light, spot, coins, catches), the day log
+// panel that shows what the day was worth, the power and tension meters, the bite cue that
+// must be read in a split second, banners, the tackle shop with the catch log, the day-end
+// summary and the title screen. Panels stay at the edges so the water stays clear.
+
+import { CASTS_PER_DAY, FIELD, FONT, SPOTS, TIME_OF_DAY } from './config.js';
+import { GEAR_KINDS, creelValue, nextTier } from './gear.js';
+import { tensionShare } from './fight.js';
+import { SPECIES } from './species.js';
+import { drawFish } from './render.js';
+
+const PANEL = 'rgba(9,20,36,0.84)';
+const PANEL_EDGE = 'rgba(160,205,235,0.55)';
+const INK = '#f2f7fc';
+const MUTED = '#a9bfd4';
+const GOLD = '#ffd166';
+const GOOD = '#7fe3a8';
+const BAD = '#ff6b5e';
+
+function panel(ctx, x, y, w, h, radius = 12) {
+  ctx.fillStyle = PANEL;
+  ctx.strokeStyle = PANEL_EDGE;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.fill();
+  ctx.stroke();
+}
+
+function text(ctx, value, x, y, size, colour = INK, align = 'left', bold = false) {
+  ctx.fillStyle = colour;
+  ctx.font = `${bold ? '700 ' : ''}${size}px ${FONT}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(value, x, y);
+}
+
+function drawTopBar(ctx, state) {
+  panel(ctx, 12, 10, FIELD.width - 24, 54, 12);
+  const tod = TIME_OF_DAY[state.tod];
+  text(ctx, 'DAWNLIGHT DRIFT', 28, 37, 22, GOLD, 'left', true);
+  text(ctx, `Day ${state.day}`, 300, 37, 21, INK, 'left', true);
+  ctx.fillStyle = tod.id === 'night' ? '#dfeaff' : GOLD;
+  ctx.beginPath();
+  ctx.arc(408, 37, 9, 0, Math.PI * 2);
+  ctx.fill();
+  text(ctx, tod.name, 424, 37, 21);
+  text(ctx, SPOTS[state.spot].name, 540, 37, 21);
+  text(ctx, `Casts ${state.castsToday}/${CASTS_PER_DAY}`, 790, 37, 20, MUTED);
+  // Coins.
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.arc(1012, 37, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8a5a00';
+  ctx.font = `700 14px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('c', 1012, 38);
+  text(ctx, `${state.coins}`, 1030, 37, 23, GOLD, 'left', true);
+  text(ctx, `Caught ${state.catchesToday}`, 1120, 37, 21, GOOD, 'left', true);
+}
+
+function drawSpotTabs(ctx, state) {
+  for (let i = 0; i < SPOTS.length; i += 1) {
+    const x = 14 + i * 196;
+    const active = state.spot === i;
+    ctx.fillStyle = active ? 'rgba(255,209,102,0.92)' : PANEL;
+    ctx.strokeStyle = PANEL_EDGE;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, 74, 186, 40, 10);
+    ctx.fill();
+    ctx.stroke();
+    text(ctx, `${i + 1} ${SPOTS[i].name}`, x + 93, 95, 17, active ? '#22304a' : INK, 'center', true);
+  }
+  text(ctx, 'T: wait for later light · S: shop & log', 14, 132, 16, 'rgba(242,247,252,0.85)');
+}
+
+function drawDayLog(ctx, state) {
+  const x = 966;
+  const y = 74;
+  const w = 300;
+  const rows = state.log.slice(-5).reverse();
+  const h = 58 + Math.max(1, rows.length) * 30 + 62;
+  panel(ctx, x, y, w, h);
+  text(ctx, `DAY ${state.day} LOG`, x + 16, y + 24, 19, GOLD, 'left', true);
+  text(ctx, `${state.catchesToday} caught`, x + w - 16, y + 24, 17, GOOD, 'right', true);
+  if (rows.length === 0) {
+    text(ctx, 'No fish yet today.', x + 16, y + 58, 17, MUTED);
+  }
+  rows.forEach((entry, i) => {
+    const ry = y + 56 + i * 30;
+    text(ctx, entry.name, x + 16, ry, 17, entry.record ? GOLD : INK, 'left', entry.record);
+    text(ctx, `${entry.kg.toFixed(2)} kg`, x + 196, ry, 16, MUTED, 'right');
+    text(ctx, `${entry.value}c`, x + w - 16, ry, 17, GOLD, 'right', true);
+  });
+  const footY = y + h - 30;
+  ctx.strokeStyle = PANEL_EDGE;
+  ctx.beginPath();
+  ctx.moveTo(x + 14, footY - 16);
+  ctx.lineTo(x + w - 14, footY - 16);
+  ctx.stroke();
+  text(ctx, `Sold today ${state.dayEarned}c · Creel ${creelValue(state)}c`, x + 16, footY + 2, 16, INK);
+}
+
+function drawMessage(ctx, state) {
+  panel(ctx, 14, FIELD.height - 58, FIELD.width - 28, 44, 10);
+  text(ctx, state.message, 28, FIELD.height - 36, 19);
+}
+
+function meter(ctx, x, y, w, share, colour, label) {
+  ctx.fillStyle = 'rgba(9,20,36,0.85)';
+  ctx.beginPath();
+  ctx.roundRect(x - 4, y - 4, w + 8, 30, 8);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.fillRect(x, y, w, 22);
+  ctx.fillStyle = colour;
+  ctx.fillRect(x, y, w * Math.min(1, share), 22);
+  text(ctx, label, x + w / 2, y + 11, 16, '#0b1524', 'center', true);
+}
+
+function drawMeters(ctx, state, stats) {
+  const cx = FIELD.width / 2;
+  if (state.phase === 'charge') {
+    meter(ctx, cx - 210, 600, 420, state.power, state.power > 0.9 ? BAD : GOLD, `CAST POWER ${Math.round(state.power * 100)}% — release!`);
+    text(ctx, `Angle ${Math.round(state.aimAngle)}° · mouse or ↑↓ to aim`, cx, 648, 17, INK, 'center');
+  }
+  if (state.phase === 'aim') {
+    text(ctx, 'Hold SPACE / mouse to charge the cast', cx, 616, 19, INK, 'center', true);
+  }
+  if (state.phase === 'fight' && state.fight) {
+    const fight = state.fight;
+    const share = tensionShare(fight, stats);
+    const x = cx - 270;
+    const y = 592;
+    const w = 540;
+    ctx.fillStyle = 'rgba(9,20,36,0.88)';
+    ctx.beginPath();
+    ctx.roundRect(x - 10, y - 34, w + 20, 96, 10);
+    ctx.fill();
+    // Green band where reeling tires the fish.
+    const greenL = x + (30 / stats.tensionLimit) * w;
+    const greenR = x + (80 / stats.tensionLimit) * w;
+    ctx.fillStyle = 'rgba(127,227,168,0.4)';
+    ctx.fillRect(greenL, y, greenR - greenL, 24);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(x, y, w, 24);
+    ctx.fillStyle = share > 0.85 ? BAD : share > 0.6 ? GOLD : GOOD;
+    ctx.fillRect(x, y, w * Math.min(1, share), 24);
+    ctx.strokeStyle = BAD;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + w - 2, y - 4);
+    ctx.lineTo(x + w - 2, y + 28);
+    ctx.stroke();
+    const cue = fight.runPhase === 'run'
+      ? 'IT IS RUNNING — LET GO!'
+      : fight.runPhase === 'warn'
+        ? 'It is about to run…'
+        : fight.stamina <= 0
+          ? 'It is tired — reel it in!'
+          : 'Hold to reel · green band tires it';
+    text(ctx, cue, cx, y - 16, 21, fight.runPhase === 'run' ? BAD : INK, 'center', true);
+    text(ctx, `Line ${Math.round(fight.dist)} m · ${fight.species.name} ${fight.kg.toFixed(2)} kg`, cx, y + 44, 17, MUTED, 'center');
+  }
+}
+
+function drawBiteCue(ctx, state) {
+  if (state.phase !== 'wait' || !state.wait || !state.bobber) return;
+  const x = state.bobber.x;
+  if (state.wait.stage === 'bite') {
+    const pulse = 1 + Math.sin(state.time * 18) * 0.08;
+    ctx.fillStyle = GOLD;
+    ctx.beginPath();
+    ctx.arc(x, FIELD.waterY - 66, 26 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    text(ctx, '!', x, FIELD.waterY - 64, 40, '#22304a', 'center', true);
+    text(ctx, 'STRIKE!', x, FIELD.waterY - 112, 30, GOLD, 'center', true);
+  } else if (state.wait.stage === 'nibbling' && state.wait.dipping) {
+    text(ctx, 'nibble…', x, FIELD.waterY - 52, 19, 'rgba(242,247,252,0.9)', 'center');
+  }
+}
+
+function drawBanner(ctx, state) {
+  if (!state.banner) return;
+  const y = 168;
+  ctx.font = `700 46px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(9,20,36,0.85)';
+  ctx.strokeText(state.banner.text, FIELD.width / 2, y);
+  ctx.fillStyle = GOLD;
+  ctx.fillText(state.banner.text, FIELD.width / 2, y);
+  ctx.font = `700 23px ${FONT}`;
+  ctx.lineWidth = 6;
+  ctx.strokeText(state.banner.sub, FIELD.width / 2, y + 42);
+  ctx.fillStyle = INK;
+  ctx.fillText(state.banner.sub, FIELD.width / 2, y + 42);
+}
+
+/** Clickable shop regions, shared by the drawing and the mouse so they always agree. */
+export function shopLayout(state) {
+  const regions = [];
+  const x = 640;
+  regions.push({ action: 'sell', x, y: 196, w: 500, h: 52 });
+  GEAR_KINDS.forEach((entry, i) => {
+    regions.push({ action: `buy-${entry.kind}`, x, y: 268 + i * 92, w: 500, h: 80 });
+  });
+  regions.push({ action: 'close', x, y: 556, w: 500, h: 48 });
+  return regions;
+}
+
+function drawShop(ctx, state) {
+  ctx.fillStyle = 'rgba(5,10,20,0.55)';
+  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  panel(ctx, 70, 56, FIELD.width - 140, FIELD.height - 112, 16);
+  text(ctx, 'TACKLE SHOP & CATCH LOG', 100, 92, 28, GOLD, 'left', true);
+  text(ctx, `${state.coins} coins`, FIELD.width - 100, 92, 24, GOLD, 'right', true);
+
+  // Left: the catch log and the records.
+  const lx = 100;
+  text(ctx, `Caught on day ${state.day}`, lx, 140, 20, INK, 'left', true);
+  const todays = state.log.filter((e) => e.day === state.day).slice(-9);
+  if (todays.length === 0) text(ctx, 'Nothing yet — the lake owes you one.', lx, 172, 17, MUTED);
+  todays.forEach((entry, i) => {
+    const y = 172 + i * 30;
+    text(ctx, entry.name, lx, y, 18, entry.record ? GOLD : INK, 'left', entry.record);
+    text(ctx, `${entry.kg.toFixed(2)} kg`, lx + 250, y, 17, MUTED, 'right');
+    text(ctx, `${entry.value}c`, lx + 330, y, 18, GOLD, 'right', true);
+    if (entry.record) text(ctx, 'RECORD', lx + 420, y, 14, GOOD, 'left', true);
+  });
+  const recY = 470;
+  text(ctx, 'Biggest of each kind', lx, recY, 19, INK, 'left', true);
+  SPECIES.forEach((species, i) => {
+    const best = state.records[species.id];
+    const y = recY + 30 + i * 24;
+    text(ctx, species.name, lx, y, 16, best ? INK : MUTED);
+    text(ctx, best ? `${best.toFixed(2)} kg` : '—', lx + 330, y, 16, best ? GOLD : MUTED, 'right');
+  });
+
+  // Right: sell the creel, then the three gear ladders.
+  const regions = shopLayout(state);
+  const sell = regions[0];
+  ctx.fillStyle = creelValue(state) > 0 ? 'rgba(127,227,168,0.9)' : 'rgba(255,255,255,0.14)';
+  ctx.beginPath();
+  ctx.roundRect(sell.x, sell.y, sell.w, sell.h, 10);
+  ctx.fill();
+  text(ctx, `SELL CREEL — ${creelValue(state)} coins (${state.creel.length} fish)`, sell.x + sell.w / 2, sell.y + sell.h / 2, 20, '#0b1524', 'center', true);
+  GEAR_KINDS.forEach((entry, i) => {
+    const r = regions[i + 1];
+    const owned = entry.tiers[state.gear[entry.kind]];
+    const next = nextTier(state.gear, entry.kind);
+    const afford = next !== null && state.coins >= next.price;
+    ctx.fillStyle = afford ? 'rgba(255,209,102,0.92)' : 'rgba(255,255,255,0.12)';
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 10);
+    ctx.fill();
+    const ink = afford ? '#22304a' : INK;
+    text(ctx, `${entry.label}: ${owned.name}`, r.x + 16, r.y + 22, 19, ink, 'left', true);
+    if (next) {
+      text(ctx, `BUY ${next.name} — ${next.price}c`, r.x + r.w - 16, r.y + 22, 18, ink, 'right', true);
+      text(ctx, next.note, r.x + 16, r.y + 54, 16, afford ? '#4a3a10' : MUTED);
+    } else {
+      text(ctx, 'BEST OWNED', r.x + r.w - 16, r.y + 22, 18, GOOD, 'right', true);
+      text(ctx, owned.note, r.x + 16, r.y + 54, 16, MUTED);
+    }
+  });
+  const close = regions[regions.length - 1];
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.beginPath();
+  ctx.roundRect(close.x, close.y, close.w, close.h, 10);
+  ctx.fill();
+  text(ctx, 'BACK TO THE LAKE (S)', close.x + close.w / 2, close.y + close.h / 2, 19, INK, 'center', true);
+  if (state.shopNote) text(ctx, state.shopNote, FIELD.width / 2, FIELD.height - 84, 18, GOLD, 'center');
+  const biggest = state.log.filter((e) => e.day === state.day).reduce((b, e) => (b === null || e.kg > b.kg ? e : b), null);
+  // Day-so-far line sits in the clear band between the catch list and the records block.
+  text(ctx, `Day ${state.day} so far: ${state.catchesToday} fish · sold ${state.dayEarned}c · biggest ${biggest ? `${biggest.name} ${biggest.kg.toFixed(2)} kg` : '—'}`, lx, recY - 18, 16, MUTED);
+}
+
+function drawDayEnd(ctx, state) {
+  const s = state.daySummary;
+  if (!s) return;
+  ctx.fillStyle = 'rgba(5,10,20,0.5)';
+  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  panel(ctx, 340, 150, 600, 360, 16);
+  text(ctx, `DAY ${s.day} — WHAT IT WAS WORTH`, FIELD.width / 2, 196, 27, GOLD, 'center', true);
+  const lines = [
+    [`Fish caught`, `${s.caught}`],
+    [`Coins earned selling`, `${s.earned}c`],
+    [`Still in the creel`, `${s.creelValue}c`],
+    [`Biggest fish`, s.biggest ? `${s.biggest.name} · ${s.biggest.kg.toFixed(2)} kg` : '—'],
+    [`Coins in purse`, `${state.coins}c`],
+  ];
+  lines.forEach(([label, value], i) => {
+    const y = 252 + i * 44;
+    text(ctx, label, 396, y, 20, MUTED);
+    text(ctx, value, FIELD.width - 396, y, 21, INK, 'right', true);
+  });
+  text(ctx, `Press ENTER for day ${s.day + 1}`, FIELD.width / 2, 486, 20, GOOD, 'center', true);
+}
+
+function drawTitle(ctx, state) {
+  ctx.fillStyle = 'rgba(5,10,20,0.42)';
+  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  panel(ctx, 300, 96, 680, 440, 18);
+  text(ctx, 'DAWNLIGHT DRIFT', FIELD.width / 2, 156, 52, GOLD, 'center', true);
+  text(ctx, 'A quiet lake, seven fish, and a line you must read.', FIELD.width / 2, 200, 20, INK, 'center');
+  const lines = [
+    'Pick a spot (1 · 2 · 3) and mind the light — fish keep hours.',
+    'Aim with the mouse, HOLD to charge, release to cast.',
+    'Nibbles dip the bobber a little. The real bite PLUNGES it:',
+    'strike then, and only then.',
+    'Hold to reel. When the fish runs, LET GO or the line snaps.',
+    'Sell your catch, buy better tackle, chase the Aurora Koi at dawn.',
+  ];
+  lines.forEach((line, i) => text(ctx, line, FIELD.width / 2, 248 + i * 30, 18, i === 3 ? GOLD : MUTED, 'center', i === 3));
+  // A little parade of the lake's fish under the words.
+  const parade = [SPECIES[1], SPECIES[3], SPECIES[6]];
+  parade.forEach((species, i) => {
+    drawFish(ctx, species, 480 + i * 170, 452, 120, 1, state.time * 6 + i * 2, 0);
+  });
+  text(ctx, 'Press SPACE or click to start fishing', FIELD.width / 2, 512, 22, GOOD, 'center', true);
+}
+
+/** Draw every readable layer over the painted lake. `screen` is 'title' or 'play'. */
+export function drawHud(ctx, state, stats, screen) {
+  if (screen === 'title') {
+    drawTitle(ctx, state);
+    return;
+  }
+  drawTopBar(ctx, state);
+  if (state.phase !== 'shop' && state.phase !== 'dayend') {
+    drawSpotTabs(ctx, state);
+    drawDayLog(ctx, state);
+    drawMeters(ctx, state, stats);
+    drawBiteCue(ctx, state);
+    drawBanner(ctx, state);
+    drawMessage(ctx, state);
+  }
+  if (state.phase === 'shop') drawShop(ctx, state);
+  if (state.phase === 'dayend') drawDayEnd(ctx, state);
+}
