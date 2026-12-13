@@ -90,8 +90,8 @@ function drawDayLog(ctx, state) {
   }
   rows.forEach((entry, i) => {
     const ry = y + 56 + i * 30;
-    text(ctx, entry.name, x + 16, ry, 17, entry.record ? GOLD : INK, 'left', entry.record);
-    text(ctx, `${entry.kg.toFixed(2)} kg`, x + 196, ry, 16, MUTED, 'right');
+    text(ctx, entry.name, x + 16, ry, 16, entry.record ? GOLD : INK, 'left', entry.record);
+    text(ctx, `${entry.kg.toFixed(2)} kg`, x + 212, ry, 16, MUTED, 'right');
     text(ctx, `${entry.value}c`, x + w - 16, ry, 17, GOLD, 'right', true);
   });
   const footY = y + h - 30;
@@ -166,19 +166,37 @@ function drawMeters(ctx, state, stats) {
   }
 }
 
+/** Text with a dark outline, for cues that must read over sky, hills and water alike. */
+function outlinedText(ctx, value, x, y, size, colour) {
+  ctx.font = `700 ${size}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = Math.max(4, size / 6);
+  ctx.strokeStyle = 'rgba(9,20,36,0.88)';
+  ctx.strokeText(value, x, y);
+  ctx.fillStyle = colour;
+  ctx.fillText(value, x, y);
+}
+
 function drawBiteCue(ctx, state) {
   if (state.phase !== 'wait' || !state.wait || !state.bobber) return;
   const x = state.bobber.x;
   if (state.wait.stage === 'bite') {
-    const pulse = 1 + Math.sin(state.time * 18) * 0.08;
+    // The read the whole game turns on: a big gold badge and the order to strike, sized
+    // to survive a thumbnail. The bobber itself is under, ringed with foam (render.js).
+    const pulse = 1 + Math.sin(state.time * 18) * 0.07;
+    outlinedText(ctx, 'STRIKE!', x, FIELD.waterY - 136, 40, GOLD);
+    outlinedText(ctx, 'Real bite — strike now!', x, FIELD.waterY - 102, 20, INK);
     ctx.fillStyle = GOLD;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(x, FIELD.waterY - 66, 26 * pulse, 0, Math.PI * 2);
+    ctx.arc(x, FIELD.waterY - 56, 33 * pulse, 0, Math.PI * 2);
     ctx.fill();
-    text(ctx, '!', x, FIELD.waterY - 64, 40, '#22304a', 'center', true);
-    text(ctx, 'STRIKE!', x, FIELD.waterY - 112, 30, GOLD, 'center', true);
+    ctx.stroke();
+    text(ctx, '!', x, FIELD.waterY - 54, 54, '#22304a', 'center', true);
   } else if (state.wait.stage === 'nibbling' && state.wait.dipping) {
-    text(ctx, 'nibble…', x, FIELD.waterY - 52, 19, 'rgba(242,247,252,0.9)', 'center');
+    outlinedText(ctx, 'nibble… wait', x, FIELD.waterY - 52, 20, 'rgba(242,247,252,0.95)');
   }
 }
 
@@ -219,23 +237,31 @@ function drawShop(ctx, state) {
   text(ctx, 'TACKLE SHOP & CATCH LOG', 100, 92, 28, GOLD, 'left', true);
   text(ctx, `${state.coins} coins`, FIELD.width - 100, 92, 24, GOLD, 'right', true);
 
-  // Left: the catch log and the records.
+  // Left: the catch log, the day-so-far line, then the records — three stacked blocks
+  // with a divider between them, spaced so no line can touch the next at any catch count.
   const lx = 100;
   text(ctx, `Caught on day ${state.day}`, lx, 140, 20, INK, 'left', true);
   const todays = state.log.filter((e) => e.day === state.day).slice(-9);
   if (todays.length === 0) text(ctx, 'Nothing yet — the lake owes you one.', lx, 172, 17, MUTED);
   todays.forEach((entry, i) => {
-    const y = 172 + i * 30;
+    const y = 170 + i * 28;
     text(ctx, entry.name, lx, y, 18, entry.record ? GOLD : INK, 'left', entry.record);
     text(ctx, `${entry.kg.toFixed(2)} kg`, lx + 250, y, 17, MUTED, 'right');
     text(ctx, `${entry.value}c`, lx + 330, y, 18, GOLD, 'right', true);
     if (entry.record) text(ctx, 'RECORD', lx + 420, y, 14, GOOD, 'left', true);
   });
-  const recY = 470;
-  text(ctx, 'Biggest of each kind', lx, recY, 19, INK, 'left', true);
+  const biggest = state.log.filter((e) => e.day === state.day).reduce((b, e) => (b === null || e.kg > b.kg ? e : b), null);
+  ctx.strokeStyle = PANEL_EDGE;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(lx, 408);
+  ctx.lineTo(lx + 500, 408);
+  ctx.stroke();
+  text(ctx, `Day ${state.day} so far: ${state.catchesToday} fish · sold ${state.dayEarned}c · biggest ${biggest ? `${biggest.name} ${biggest.kg.toFixed(2)} kg` : '—'}`, lx, 430, 15, MUTED);
+  text(ctx, 'Biggest of each kind', lx, 466, 19, INK, 'left', true);
   SPECIES.forEach((species, i) => {
     const best = state.records[species.id];
-    const y = recY + 30 + i * 24;
+    const y = 494 + i * 23;
     text(ctx, species.name, lx, y, 16, best ? INK : MUTED);
     text(ctx, best ? `${best.toFixed(2)} kg` : '—', lx + 330, y, 16, best ? GOLD : MUTED, 'right');
   });
@@ -273,10 +299,8 @@ function drawShop(ctx, state) {
   ctx.roundRect(close.x, close.y, close.w, close.h, 10);
   ctx.fill();
   text(ctx, 'BACK TO THE LAKE (S)', close.x + close.w / 2, close.y + close.h / 2, 19, INK, 'center', true);
-  if (state.shopNote) text(ctx, state.shopNote, FIELD.width / 2, FIELD.height - 84, 18, GOLD, 'center');
-  const biggest = state.log.filter((e) => e.day === state.day).reduce((b, e) => (b === null || e.kg > b.kg ? e : b), null);
-  // Day-so-far line sits in the clear band between the catch list and the records block.
-  text(ctx, `Day ${state.day} so far: ${state.catchesToday} fish · sold ${state.dayEarned}c · biggest ${biggest ? `${biggest.name} ${biggest.kg.toFixed(2)} kg` : '—'}`, lx, recY - 18, 16, MUTED);
+  // The shop note sits under the buttons in the right column, clear of the records list.
+  if (state.shopNote) text(ctx, state.shopNote, close.x + close.w / 2, 632, 16, GOLD, 'center');
 }
 
 function drawDayEnd(ctx, state) {

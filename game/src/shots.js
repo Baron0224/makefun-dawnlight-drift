@@ -1,8 +1,9 @@
-// The screenshot scenes behind ?shot=cover|fight|log. Each one stages a real moment of the
-// game through the world's own rules: catches are recorded with addCatch, fights are fought
-// with stepFight under a scripted hand, and the shop is the shop. The same seed always
-// gives the same frame, and every frame shows the whole loop at a glance: water, line, a
-// fish on the end of it, catches counted, and what the day was worth.
+// The screenshot scenes behind ?shot=cover|fight|log|bite. Each one stages a real moment
+// of the game through the world's own rules: catches are recorded with addCatch, fights
+// are fought with stepFight under a scripted hand, the bite is cast and waited for, and
+// the shop is the shop. The same seed always gives the same frame, and every frame shows
+// the whole loop at a glance: water, line, a fish on the end of it, catches counted, and
+// what the day was worth.
 
 import { FIELD, STEP } from './config.js';
 
@@ -113,10 +114,42 @@ function stageLog(world) {
   stepSeconds(world, 0.3, IDLE);
 }
 
-/** Set `world` to the named scene (cover, fight or log; anything else is cover). */
+function stageBite(world) {
+  const s = world.state;
+  s.day = 2;
+  s.tod = 3; // night: the gold bite cue pops against dark water
+  s.spot = 2; // Deep Channel
+  s.coins = 88;
+  s.gear = { rod: 1, line: 1, lure: 1 };
+  s.records = { 'pebble-minnow': 0.28, 'amber-darter': 0.7, 'copper-carp': 2.9 };
+  world.addCatch('pebble-minnow', 0.26);
+  world.addCatch('amber-darter', 0.52);
+  world.addCatch('copper-carp', 1.94);
+  s.castsToday = 4;
+  s.dayEarned = 41;
+  // Cast for real: aim high, charge to two-thirds, release — then read the bobber,
+  // sitting through the nibbles without striking until the real plunge.
+  for (let i = 0; i < 60 * 5; i += 1) {
+    const held = s.phase === 'aim' || (s.phase === 'charge' && s.power < 0.65);
+    world.step(STEP, { ...IDLE, angle: 55, held });
+    if (s.phase === 'flight' || s.phase === 'wait') break;
+  }
+  for (let i = 0; i < 60 * 30; i += 1) {
+    world.step(STEP, IDLE);
+    if (s.wait && s.wait.stage === 'bite') break;
+    if (!s.wait && s.phase === 'aim') break;
+  }
+  // A fifth of a second into the strike window: rings spreading, spray up, bobber under,
+  // the carp at the bait and the strike still there to be taken.
+  stepSeconds(world, 0.22, IDLE);
+  if (s.bobber) world.addRipple(s.bobber.x, false);
+}
+
+/** Set `world` to the named scene (cover, fight, log or bite; anything else is cover). */
 export function stageShot(name, world) {
   if (name === 'fight') stageFight(world);
   else if (name === 'log') stageLog(world);
+  else if (name === 'bite') stageBite(world);
   else stageCover(world);
   return { screen: 'play' };
 }

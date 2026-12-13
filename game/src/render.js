@@ -277,26 +277,65 @@ function drawAngler(ctx, state, stats, tod) {
   return tip;
 }
 
-/** One fish, painted from its species shape: body, wagging tail, fins and markings. */
-export function drawFish(ctx, species, x, y, len, dir, flap, leap) {
+/** The outline of one species: a pike's duckbill, a catfish's broad head, a carp's deep back. */
+function bodyPath(ctx, species, len, h) {
+  ctx.beginPath();
+  if (species.id === 'reed-pike') {
+    // Long body running out to a pointed snout, the lower jaw underslung.
+    ctx.moveTo(-len * 0.46, 0);
+    ctx.quadraticCurveTo(-len * 0.05, -h * 0.58, len * 0.3, -h * 0.36);
+    ctx.lineTo(len * 0.58, -h * 0.04);
+    ctx.quadraticCurveTo(len * 0.52, h * 0.1, len * 0.4, h * 0.16);
+    ctx.quadraticCurveTo(len * 0.24, h * 0.32, len * 0.02, h * 0.42);
+    ctx.quadraticCurveTo(-len * 0.2, h * 0.56, -len * 0.46, 0);
+  } else if (species.id === 'moon-catfish') {
+    // A broad, blunt head that tapers hard to a narrow tail stalk.
+    ctx.moveTo(-len * 0.44, -h * 0.06);
+    ctx.quadraticCurveTo(-len * 0.08, -h * 0.44, len * 0.3, -h * 0.54);
+    ctx.quadraticCurveTo(len * 0.54, -h * 0.42, len * 0.53, -h * 0.04);
+    ctx.quadraticCurveTo(len * 0.52, h * 0.32, len * 0.3, h * 0.44);
+    ctx.quadraticCurveTo(-len * 0.06, h * 0.38, -len * 0.44, h * 0.08);
+  } else if (species.id === 'copper-carp') {
+    // Deep and high-backed: the body fills the frame top to bottom.
+    ctx.moveTo(-len * 0.46, 0);
+    ctx.quadraticCurveTo(-len * 0.14, -h * 0.8, len * 0.22, -h * 0.52);
+    ctx.quadraticCurveTo(len * 0.5, -h * 0.26, len * 0.5, 0);
+    ctx.quadraticCurveTo(len * 0.5, h * 0.28, len * 0.22, h * 0.54);
+    ctx.quadraticCurveTo(-len * 0.14, h * 0.8, -len * 0.46, 0);
+  } else if (species.id === 'amber-darter') {
+    // Slim with a slightly pointed snout, built to dart.
+    ctx.moveTo(-len * 0.46, 0);
+    ctx.quadraticCurveTo(-len * 0.08, -h * 0.56, len * 0.32, -h * 0.3);
+    ctx.quadraticCurveTo(len * 0.56, -h * 0.08, len * 0.54, h * 0.02);
+    ctx.quadraticCurveTo(len * 0.3, h * 0.34, -len * 0.08, h * 0.54);
+    ctx.quadraticCurveTo(-len * 0.3, h * 0.4, -len * 0.46, 0);
+  } else {
+    // Koi and minnow: a clean oval, fuller for the koi, finer for the minnow.
+    ctx.moveTo(-len * 0.46, 0);
+    ctx.quadraticCurveTo(-len * 0.1, -h * 0.64, len * 0.3, -h * 0.32);
+    ctx.quadraticCurveTo(len * 0.53, -h * 0.06, len * 0.53, 0);
+    ctx.quadraticCurveTo(len * 0.53, h * 0.1, len * 0.3, h * 0.36);
+    ctx.quadraticCurveTo(-len * 0.1, h * 0.64, -len * 0.46, 0);
+  }
+  ctx.closePath();
+}
+
+/** The tail fin: forked lobes (long and flowing on the koi), a round fan, or the eel's taper. */
+function tailFin(ctx, species, len, h, wag) {
   const s = species.shape;
-  const h = len * s.bodyH;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(dir, 1);
-  if (leap > 0) ctx.rotate(-0.5 * leap * dir);
-  const wag = Math.sin(flap) * len * 0.06;
-  // Tail.
   ctx.fillStyle = s.fin;
   ctx.beginPath();
   if (s.tail === 'fork') {
+    const flowing = species.id === 'aurora-koi';
+    const reach = flowing ? 0.7 : 0.63;
+    const spread = flowing ? 0.78 : 0.6;
     ctx.moveTo(-len * 0.42, 0);
-    ctx.lineTo(-len * 0.62, -h * 0.55 + wag);
-    ctx.lineTo(-len * 0.55, 0);
-    ctx.lineTo(-len * 0.62, h * 0.55 + wag);
+    ctx.quadraticCurveTo(-len * (reach - 0.08), -h * spread * 0.7 + wag, -len * reach, -h * spread + wag);
+    ctx.quadraticCurveTo(-len * 0.53, wag * 0.5, -len * reach, h * spread + wag);
+    ctx.quadraticCurveTo(-len * (reach - 0.08), h * spread * 0.7 + wag, -len * 0.42, 0);
   } else if (s.tail === 'long') {
     ctx.moveTo(-len * 0.4, -h * 0.3);
-    ctx.quadraticCurveTo(-len * 0.7, wag, -len * 0.86, wag * 1.6);
+    ctx.quadraticCurveTo(-len * 0.7, wag, -len * 0.88, wag * 1.6);
     ctx.quadraticCurveTo(-len * 0.6, h * 0.3, -len * 0.4, h * 0.3);
   } else {
     ctx.moveTo(-len * 0.42, 0);
@@ -305,79 +344,276 @@ export function drawFish(ctx, species, x, y, len, dir, flap, leap) {
   }
   ctx.closePath();
   ctx.fill();
+}
+
+/** The fin on the back, placed where the species keeps it: far back on a pike, tall on a carp. */
+function dorsalFin(ctx, species, len, h) {
+  ctx.fillStyle = species.shape.fin;
+  ctx.beginPath();
+  if (species.id === 'reed-pike') {
+    // Set far back by the tail, with its twin underneath: a pike's signature.
+    ctx.moveTo(-len * 0.36, -h * 0.3);
+    ctx.quadraticCurveTo(-len * 0.28, -h * 0.95, -len * 0.14, -h * 0.34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.36, h * 0.32);
+    ctx.quadraticCurveTo(-len * 0.28, h * 0.92, -len * 0.14, h * 0.36);
+    ctx.closePath();
+    ctx.fill();
+    return;
+  }
+  if (species.id === 'copper-carp') {
+    ctx.moveTo(-len * 0.18, -h * 0.52);
+    ctx.quadraticCurveTo(len * 0.02, -h * 1.08, len * 0.22, -h * 0.44);
+  } else if (species.id === 'amber-darter') {
+    // Two little dorsals, the spiny one first.
+    ctx.moveTo(-len * 0.02, -h * 0.44);
+    ctx.lineTo(len * 0.08, -h * 0.92);
+    ctx.lineTo(len * 0.18, -h * 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.24, -h * 0.4);
+    ctx.quadraticCurveTo(-len * 0.14, -h * 0.8, -len * 0.04, -h * 0.42);
+  } else if (species.id === 'moon-catfish') {
+    // A small dorsal near the head and a tiny adipose fin by the tail.
+    ctx.moveTo(len * 0.16, -h * 0.5);
+    ctx.quadraticCurveTo(len * 0.26, -h * 0.88, len * 0.34, -h * 0.48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.34, -h * 0.2);
+    ctx.quadraticCurveTo(-len * 0.28, -h * 0.48, -len * 0.2, -h * 0.22);
+  } else if (species.id === 'aurora-koi') {
+    // Low and long along the back.
+    ctx.moveTo(-len * 0.26, -h * 0.42);
+    ctx.quadraticCurveTo(-len * 0.02, -h * 0.74, len * 0.24, -h * 0.38);
+  } else {
+    ctx.moveTo(-len * 0.08, -h * 0.44);
+    ctx.quadraticCurveTo(len * 0.06, -h * 0.82, len * 0.2, -h * 0.38);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Markings clipped to the body: darter bands, carp scales, pike spots, koi patches. */
+function bodyMarkings(ctx, species, len, h) {
+  const s = species.shape;
+  ctx.save();
+  bodyPath(ctx, species, len, h);
+  ctx.clip();
+  if (s.pattern === 'stripe') {
+    // Slanted bands down the flank, dark enough to read at thumbnail size.
+    ctx.fillStyle = 'rgba(146,64,14,0.55)';
+    for (let i = 0; i < 4; i += 1) {
+      const x = -len * 0.3 + i * len * 0.17;
+      ctx.beginPath();
+      ctx.moveTo(x, -h * 0.62);
+      ctx.lineTo(x + len * 0.07, -h * 0.62);
+      ctx.lineTo(x + len * 0.03, h * 0.62);
+      ctx.lineTo(x - len * 0.04, h * 0.62);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,243,214,0.75)';
+    ctx.fillRect(-len * 0.44, -h * 0.07, len * 0.88, h * 0.14);
+  } else if (s.pattern === 'scales') {
+    ctx.strokeStyle = 'rgba(90,45,10,0.55)';
+    ctx.lineWidth = 2;
+    for (let row = 0; row < 3; row += 1) {
+      const y = -h * 0.22 + row * h * 0.22;
+      for (let i = 0; i < 5; i += 1) {
+        ctx.beginPath();
+        ctx.arc(-len * 0.28 + i * len * 0.12 + (row % 2) * len * 0.06, y, h * 0.2, -1.15, 1.15);
+        ctx.stroke();
+      }
+    }
+  } else if (s.pattern === 'spots') {
+    ctx.fillStyle = 'rgba(230,245,200,0.85)';
+    for (let row = 0; row < 2; row += 1) {
+      const y = row === 0 ? -h * 0.16 : h * 0.18;
+      for (let i = 0; i < 6; i += 1) {
+        ctx.beginPath();
+        ctx.ellipse(-len * 0.32 + i * len * 0.11 + row * len * 0.05, y, len * 0.034, h * 0.11, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (s.pattern === 'plain') {
+    // The minnow's silvery lateral line.
+    ctx.fillStyle = 'rgba(110,145,165,0.55)';
+    ctx.fillRect(-len * 0.44, -h * 0.06, len * 0.88, h * 0.12);
+  } else if (s.pattern === 'whiskers') {
+    ctx.fillStyle = 'rgba(28,38,66,0.28)';
+    for (const [px, py, rx, ry] of [[-0.2, -0.14, 0.13, 0.2], [0.02, 0.1, 0.16, 0.22], [-0.34, 0.08, 0.1, 0.16]]) {
+      ctx.beginPath();
+      ctx.ellipse(len * px, h * py, len * rx, h * ry, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (s.pattern === 'aurora') {
+    // Bold overlapping patches: coral among the aurora colours, unmistakably a koi.
+    const patches = [
+      ['#f2784b', 0.17, -0.12, 0.14, 0.3], ['#7fe3c3', -0.13, 0.08, 0.15, 0.32],
+      ['#f2a7c3', 0.0, -0.2, 0.12, 0.26], ['#f7d774', -0.29, -0.08, 0.11, 0.26],
+      ['#8ec9f2', -0.03, 0.18, 0.11, 0.24], ['#f2784b', -0.24, 0.16, 0.08, 0.18],
+    ];
+    for (const [colour, px, py, rx, ry] of patches) {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.ellipse(len * px, h * py, len * rx, h * ry, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/** Barbels: long and sweeping on the catfish, short and neat on the koi. */
+function barbels(ctx, species, len, h) {
+  ctx.lineCap = 'round';
+  if (species.id === 'moon-catfish') {
+    ctx.strokeStyle = '#e8eefc';
+    ctx.lineWidth = Math.max(2, len * 0.02);
+    const whiskers = [
+      [-0.06, -0.3, -0.34], [0.02, -0.42, -0.5], [0.16, 0.42, 0.56], [0.24, 0.3, 0.4],
+    ];
+    for (const [fromY, midY, endY] of whiskers) {
+      ctx.beginPath();
+      ctx.moveTo(len * 0.5, h * fromY);
+      ctx.quadraticCurveTo(len * 0.68, h * midY, len * 0.82, h * endY);
+      ctx.stroke();
+    }
+  } else if (species.id === 'aurora-koi') {
+    ctx.strokeStyle = '#c98a7a';
+    ctx.lineWidth = Math.max(1.6, len * 0.013);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(len * 0.51, h * 0.05 * side);
+      ctx.quadraticCurveTo(len * 0.6, h * 0.18 * side, len * 0.65, h * 0.3 * side);
+      ctx.stroke();
+    }
+  }
+}
+
+/** The glass eel: a sinuous translucent ribbon with its spine showing through. */
+function drawEel(ctx, species, len, h, flap) {
+  const s = species.shape;
+  const points = [];
+  const segments = 16;
+  for (let i = 0; i <= segments; i += 1) {
+    const t = i / segments;
+    const x = len * 0.5 - t * len * 1.08;
+    const y = Math.sin(flap * 1.3 - t * 4.4) * len * 0.05 * (0.25 + t * 0.9);
+    const thick = h * (0.36 + 0.26 * Math.sin(Math.min(1, t * 1.15) * Math.PI)) * (1 - t * 0.5);
+    points.push({ x, y, thick: Math.max(1.6, thick) });
+  }
+  const headTip = { x: points[0].x + len * 0.03, y: points[0].y };
+  const tailTip = { x: points[segments].x - len * 0.05, y: points[segments].y };
+  ctx.beginPath();
+  ctx.moveTo(headTip.x, headTip.y);
+  for (const p of points) ctx.lineTo(p.x, p.y - p.thick / 2);
+  ctx.lineTo(tailTip.x, tailTip.y);
+  for (const p of [...points].reverse()) ctx.lineTo(p.x, p.y + p.thick / 2);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, -h * 0.6, 0, h * 0.6);
+  grad.addColorStop(0, s.body);
+  grad.addColorStop(1, s.belly);
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  // The fin ridge along the back and the spine segments showing through the glass.
+  ctx.strokeStyle = s.fin;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    if (i === 0) ctx.moveTo(p.x, p.y - p.thick / 2 - 1.5);
+    else ctx.lineTo(p.x, p.y - p.thick / 2 - 1.5);
+  });
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const head = points[1];
+  ctx.fillStyle = '#14202e';
+  ctx.beginPath();
+  ctx.arc(head.x, head.y - head.thick * 0.18, Math.max(2, len * 0.022), 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** One fish, painted from its species shape: body, wagging tail, fins and markings. */
+export function drawFish(ctx, species, x, y, len, dir, flap, leap) {
+  const s = species.shape;
+  const h = len * s.bodyH;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir, 1);
+  if (leap > 0) ctx.rotate(-0.5 * leap * dir);
+  if (species.id === 'glass-eel') {
+    drawEel(ctx, species, len, h, flap);
+    ctx.restore();
+    return;
+  }
+  const wag = Math.sin(flap) * len * 0.06;
+  tailFin(ctx, species, len, h, wag);
+  dorsalFin(ctx, species, len, h);
   // Body.
   const bodyGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
   bodyGrad.addColorStop(0, s.body);
   bodyGrad.addColorStop(1, s.belly);
   ctx.fillStyle = bodyGrad;
-  ctx.beginPath();
-  ctx.moveTo(-len * 0.46, 0);
-  ctx.quadraticCurveTo(-len * 0.1, -h * 0.62, len * 0.3, -h * 0.3);
-  ctx.quadraticCurveTo(len * 0.52, -h * 0.05, len * 0.52, 0);
-  ctx.quadraticCurveTo(len * 0.52, h * 0.08, len * 0.3, h * 0.34);
-  ctx.quadraticCurveTo(-len * 0.1, h * 0.62, -len * 0.46, 0);
-  ctx.closePath();
+  bodyPath(ctx, species, len, h);
   ctx.fill();
-  // Dorsal fin.
+  bodyMarkings(ctx, species, len, h);
+  // Pectoral fin behind the gill: broad on the catfish, flowing pink on the koi.
   ctx.fillStyle = s.fin;
   ctx.beginPath();
-  ctx.moveTo(-len * 0.08, -h * 0.42);
-  ctx.quadraticCurveTo(len * 0.08, -h * 0.78, len * 0.24, -h * 0.36);
+  const pecReach = species.id === 'aurora-koi' ? 0.2 : species.id === 'moon-catfish' ? 0.17 : 0.12;
+  ctx.moveTo(len * 0.24, h * 0.12);
+  ctx.quadraticCurveTo(len * (0.24 - pecReach * 0.4), h * 0.5, len * (0.24 - pecReach), h * 0.42);
+  ctx.quadraticCurveTo(len * 0.16, h * 0.22, len * 0.24, h * 0.12);
   ctx.closePath();
   ctx.fill();
-  // Markings that make the species itself.
-  if (s.pattern === 'stripe') {
-    ctx.fillStyle = '#fff3d6';
-    ctx.fillRect(-len * 0.3, -h * 0.09, len * 0.68, h * 0.18);
-  } else if (s.pattern === 'scales') {
-    ctx.strokeStyle = 'rgba(90,45,10,0.55)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 4; i += 1) {
-      ctx.beginPath();
-      ctx.arc(-len * 0.18 + i * len * 0.13, 0, h * 0.3, -1.1, 1.1);
-      ctx.stroke();
-    }
-  } else if (s.pattern === 'spots') {
-    ctx.fillStyle = 'rgba(230,245,200,0.8)';
-    for (let i = 0; i < 7; i += 1) {
-      ctx.beginPath();
-      ctx.arc(-len * 0.3 + i * len * 0.1, (i % 2 === 0 ? -1 : 1) * h * 0.16, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (s.pattern === 'glass') {
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-len * 0.3, 0);
-    ctx.lineTo(len * 0.34, 0);
-    ctx.stroke();
-  } else if (s.pattern === 'whiskers') {
-    ctx.strokeStyle = '#e8eefc';
-    ctx.lineWidth = 2.4;
-    for (const dy of [-0.12, 0.12]) {
-      ctx.beginPath();
-      ctx.moveTo(len * 0.48, h * dy);
-      ctx.quadraticCurveTo(len * 0.66, h * dy * 2.4, len * 0.74, h * dy * 3.4);
-      ctx.stroke();
-    }
-  } else if (s.pattern === 'aurora') {
-    const patches = [['#7fe3c3', -0.18, -0.14], ['#f2a7c3', 0.05, 0.1], ['#f7d774', 0.22, -0.12], ['#8ec9f2', -0.3, 0.12]];
-    for (const [colour, px, py] of patches) {
-      ctx.fillStyle = colour;
-      ctx.beginPath();
-      ctx.ellipse(len * px, h * py, len * 0.11, h * 0.2, 0.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  barbels(ctx, species, len, h);
+  // Mouth, eye and gill line, each where the species keeps them.
+  ctx.strokeStyle = 'rgba(20,32,46,0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (species.id === 'reed-pike') {
+    ctx.moveTo(len * 0.58, -h * 0.04);
+    ctx.lineTo(len * 0.34, h * 0.1);
+  } else if (species.id === 'moon-catfish') {
+    ctx.moveTo(len * 0.44, h * 0.02);
+    ctx.quadraticCurveTo(len * 0.55, h * 0.12, len * 0.44, h * 0.24);
+  } else {
+    ctx.arc(len * 0.48, h * 0.02, len * 0.018, -0.6, 1.8);
   }
-  // Eye and gill line.
+  ctx.stroke();
+  const eye = species.id === 'pebble-minnow'
+    ? { x: len * 0.34, y: -h * 0.08, r: Math.max(2.6, len * 0.045) }
+    : species.id === 'moon-catfish'
+      ? { x: len * 0.36, y: -h * 0.2, r: Math.max(2.2, len * 0.024) }
+      : species.id === 'reed-pike'
+        ? { x: len * 0.34, y: -h * 0.14, r: Math.max(2.4, len * 0.03) }
+        : { x: len * 0.36, y: -h * 0.1, r: Math.max(2.4, len * 0.032) };
   ctx.fillStyle = '#14202e';
   ctx.beginPath();
-  ctx.arc(len * 0.36, -h * 0.1, Math.max(2.4, len * 0.028), 0, Math.PI * 2);
+  ctx.arc(eye.x, eye.y, eye.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.arc(eye.x - eye.r * 0.3, eye.y - eye.r * 0.3, eye.r * 0.34, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = 'rgba(20,32,46,0.4)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(len * 0.3, 0, h * 0.3, -1.2, 1.2);
+  ctx.arc(len * (species.id === 'reed-pike' ? 0.24 : 0.28), 0, h * 0.32, -1.2, 1.2);
   ctx.stroke();
   ctx.restore();
 }
@@ -386,7 +622,7 @@ function drawLineAndBobber(ctx, state, stats, tip) {
   let end = null;
   if (state.phase === 'flight' && state.flight) end = { x: state.flight.x, y: state.flight.y };
   else if (state.phase === 'fight' && state.fishPos) end = { x: state.fishPos.x - 10, y: state.fishPos.y - 6 };
-  else if (state.bobber) end = { x: state.bobber.x, y: state.bobber.y + state.bobber.dip * 12 };
+  else if (state.bobber) end = { x: state.bobber.x, y: state.bobber.y + state.bobber.dip * 14 };
   if (end === null) return;
   const share = state.fight ? tensionShare(state.fight, stats) : 0;
   const sag = (1 - Math.min(1, share)) * 42 + (state.phase === 'wait' ? 26 : 8);
@@ -402,22 +638,38 @@ function drawLineAndBobber(ctx, state, stats, tip) {
     ctx.arc(end.x, end.y, 5, 0, Math.PI * 2);
     ctx.fill();
   } else if (state.phase !== 'fight') {
-    // The bobber: red over white, dipping with nibbles and plunging on the bite.
+    // The bobber: red over white, dipping a little with nibbles and plunging under on the
+    // real bite, when spreading foam rings mark the spot the fish pulled it down.
     const dip = state.bobber ? state.bobber.dip : 0;
-    const by = FIELD.waterY - 4 + dip * 12 + Math.sin(state.time * 2.4) * 1.6;
+    const biting = state.phase === 'wait' && state.wait && state.wait.stage === 'bite';
+    const by = FIELD.waterY - 4 + dip * 14 + Math.sin(state.time * 2.4) * 1.6;
+    if (biting) {
+      const spread = (state.time * 1.6) % 1;
+      for (const [radius, alpha] of [[22 + spread * 26, 0.9 - spread * 0.5], [40 + spread * 34, 0.55 - spread * 0.3]]) {
+        ctx.strokeStyle = `rgba(255,255,255,${Math.max(0.12, alpha)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(end.x, FIELD.waterY + 3, radius, radius * 0.24, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.ellipse(end.x, FIELD.waterY + 2, 15, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = '#e5534b';
     ctx.beginPath();
-    ctx.arc(end.x, by, 9, Math.PI, 0);
+    ctx.arc(end.x, by, 11, Math.PI, 0);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(end.x, by, 9, 0, Math.PI);
+    ctx.arc(end.x, by, 11, 0, Math.PI);
     ctx.fill();
     ctx.strokeStyle = '#22304a';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(end.x, by - 9);
-    ctx.lineTo(end.x, by - 17);
+    ctx.moveTo(end.x, by - 11);
+    ctx.lineTo(end.x, by - (biting ? 16 : 20));
     ctx.stroke();
   }
 }
@@ -500,12 +752,12 @@ export function createRenderer(canvas) {
     drawWater(ctx, state, tod);
     for (const a of state.ambient) {
       ctx.globalAlpha = 0.55;
-      drawFish(ctx, a.species, a.x, a.y + Math.sin(a.phase) * 5, 54 + a.kg * 26, a.dir, a.phase * 3, 0);
+      drawFish(ctx, a.species, a.x, a.y + Math.sin(a.phase) * 5, (32 + a.kg * 30) * (a.species.shape.scale ?? 1), a.dir, a.phase * 3, 0);
     }
     ctx.globalAlpha = 1;
     if (state.fishPos && (state.phase === 'wait' || state.phase === 'fight' || state.phase === 'landed')) {
       const fp = state.fishPos;
-      const len = 58 + Math.min(175, fp.kg * 26) + (fp.species.id === 'glass-eel' ? 46 : 0);
+      const len = (52 + Math.min(150, fp.kg * 24)) * (fp.species.shape.scale ?? 1);
       if (fp.leap > 0.4) {
         // A leaping fish catches the light: a soft halo so the moment reads at thumbnail size.
         ctx.save();
