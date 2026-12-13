@@ -220,5 +220,66 @@ check('deep channel at night: catfish dominate', (channelNight['moon-catfish'] ?
     `ripples=${bs.ripples.length} splashes=${bs.splashes.length}`);
 }
 
+// 9. v3 feel logic: particles stay finite and deterministic, the line straightens as
+// tension climbs, gear cards carry real numbers, and a landed catch pays out visibly.
+{
+  const { makeBubble, makeCoinPop, makeRing, makeSplash, stepParticles } = await import('../game/src/particles.js');
+  const { lineSag, rodBend } = await import('../game/src/fight.js');
+  const { statLine, RODS, LINES, LURES } = await import('../game/src/gear.js');
+  const { fishLengthPx, speciesById } = await import('../game/src/species.js');
+
+  function runParticles(seed) {
+    const random = createRandom(seed);
+    const p = {
+      splashes: makeSplash(random, 700, 30, 1.4),
+      ripples: [makeRing(700, true), makeRing(650, false)],
+      bubbles: [makeBubble(random, 700, 420), makeBubble(random, 720, 500)],
+      coinPops: [makeCoinPop(128, 220, 61)],
+    };
+    let finite = true;
+    for (let i = 0; i < 240; i += 1) {
+      stepParticles(p, STEP);
+      for (const s of p.splashes) finite = finite && Number.isFinite(s.x) && Number.isFinite(s.y);
+      for (const b of p.bubbles) finite = finite && b.y > 300;
+    }
+    return { p, finite };
+  }
+  const pa = runParticles(11);
+  const pb = runParticles(11);
+  check('particles stay finite and bubbles stay underwater', pa.finite);
+  check('particles are deterministic for a fixed seed',
+    JSON.stringify(pa.p) === JSON.stringify(pb.p));
+  check('spent particles are cleaned up', pa.p.splashes.length === 0 && pa.p.coinPops.length === 0 && pa.p.ripples.length === 0,
+    `splashes=${pa.p.splashes.length} pops=${pa.p.coinPops.length} ripples=${pa.p.ripples.length}`);
+  check('coin pop carries its value', makeCoinPop(0, 0, 61).text === '+61c');
+
+  check('line sag shrinks as tension climbs', lineSag(0, 'fight') > lineSag(0.5, 'fight') && lineSag(0.5, 'fight') > lineSag(1, 'fight'),
+    `slack=${lineSag(0, 'fight').toFixed(1)} half=${lineSag(0.5, 'fight').toFixed(1)} tight=${lineSag(1, 'fight').toFixed(1)}`);
+  check('a waiting line sags less than a slack fight line', lineSag(0, 'wait') < lineSag(0, 'fight'));
+  check('rod bend deepens with tension', rodBend(0) === 0 && rodBend(0.5) > 0 && rodBend(1) > rodBend(0.5),
+    `half=${rodBend(0.5).toFixed(1)} full=${rodBend(1).toFixed(1)}`);
+
+  check('rod card shows cast and reel numbers', statLine('rod', RODS[1], RODS[2]).includes('780') && statLine('rod', RODS[1], RODS[2]).includes('940'));
+  check('line card shows the tension cap climb', statLine('line', LINES[1], LINES[2]).includes('132') && statLine('line', LINES[1], LINES[2]).includes('168'));
+  check('lure card shows strike window and rare rate', statLine('lure', LURES[0], LURES[1]).includes('0.55') && statLine('lure', LURES[0], LURES[1]).includes('0.70'));
+  check('best-owned card shows only owned numbers', !statLine('rod', RODS[2], null).includes('→'));
+
+  const koi = speciesById('aurora-koi');
+  check('heavier fish draw longer', fishLengthPx(koi, 4.5) > fishLengthPx(koi, 2) && fishLengthPx(koi, 2) > fishLengthPx(koi, 1.4));
+
+  const lander = createWorld(createRandom(5));
+  lander.startFightWith('copper-carp', 1.2, 2);
+  let landed = false;
+  for (let i = 0; i < 60 * 60 && !landed; i += 1) {
+    const f = lander.state.fight;
+    const held = f && f.runPhase !== 'run' && f.runPhase !== 'warn' && f.tension < 74;
+    if (lander.step(STEP, { ...IDLE, held }) & EV_LAND) landed = true;
+  }
+  check('landing a catch floats its worth over the creel', landed && lander.state.coinPops.length > 0,
+    `pops=${lander.state.coinPops.map((p) => p.text).join(',')}`);
+  check('landing throws spray and bubbles', lander.state.splashes.length > 0 && lander.state.bubbles.length > 0,
+    `splashes=${lander.state.splashes.length} bubbles=${lander.state.bubbles.length}`);
+}
+
 console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
 process.exitCode = failures === 0 ? 0 : 1;
