@@ -2,7 +2,9 @@
 // in and winds the tension up; the fish answers with runs that spike the tension, telegraphed
 // a beat early so a watching player lets go in time. Too much tension for too long snaps the
 // line; too much slack lets the fish shake the hook. Reeling while the tension sits in the
-// green band tires the fish, and a tired fish runs weaker. Pure numbers, no drawing.
+// green band tires the fish, and a tired fish runs weaker. Each species fights its own way:
+// darting fish warn late, divers surge deep after a run, brutes pull harder the heavier
+// they are. Pure numbers, no drawing.
 
 import { FIGHT } from './config.js';
 import { randRange } from './random.js';
@@ -14,6 +16,7 @@ export const FIGHT_RUN_WARN = 8;
 export const FIGHT_RUN_START = 16;
 
 export function createFight(species, kg, distanceM, random) {
+  const temper = species.temper ?? 'steady';
   return {
     species,
     kg,
@@ -29,6 +32,10 @@ export function createFight(species, kg, distanceM, random) {
     runLength: 0,
     time: 0,
     done: 0,
+    // Darting fish give less warning; a brute's pull grows with its weight.
+    warnSeconds: temper === 'darting' ? FIGHT.warnSeconds * 0.68 : FIGHT.warnSeconds,
+    runPowerMul: temper === 'brute' ? 0.75 + 0.55 * (kg / species.maxKg) : 1,
+    diveSurge: temper === 'diver' ? 0.55 : 0,
   };
 }
 
@@ -43,7 +50,7 @@ function advanceRunCycle(fight, dt, random) {
   if (fight.runTimer > 0) return events;
   if (fight.runPhase === 'calm' || fight.runPhase === 'rest') {
     fight.runPhase = 'warn';
-    fight.runTimer = FIGHT.warnSeconds;
+    fight.runTimer = fight.warnSeconds ?? FIGHT.warnSeconds;
     events |= FIGHT_RUN_WARN;
   } else if (fight.runPhase === 'warn') {
     fight.runPhase = 'run';
@@ -53,6 +60,8 @@ function advanceRunCycle(fight, dt, random) {
   } else {
     fight.runPhase = 'rest';
     fight.runTimer = randRange(random, fight.species.runEvery[0], fight.species.runEvery[1]);
+    // A diver does not stop at the end of its run: it sounds, and takes line with it.
+    if (fight.diveSurge) fight.dist += fight.diveSurge * fishStrength(fight);
   }
   return events;
 }
@@ -81,7 +90,7 @@ export function stepFight(fight, reeling, dt, stats, random) {
   }
 
   if (running) {
-    fight.tension += fight.species.runPower * strength * dt;
+    fight.tension += fight.species.runPower * (fight.runPowerMul ?? 1) * strength * dt;
     fight.dist += 0.5 * strength * dt;
   }
 

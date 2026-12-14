@@ -24,6 +24,20 @@ export const SPOTS = [
   { id: 'shallows', name: 'Reed Shallows', note: 'Warm weeds. Small fish, quick bites.', biteScale: 1.25 },
   { id: 'pier', name: 'Stone Pier', note: 'Deep water off the stones. Pike hunt here.', biteScale: 1.0 },
   { id: 'channel', name: 'Deep Channel', note: 'Cold and dark. Big, shy fish live far out.', biteScale: 0.8 },
+  { id: 'falls', name: 'Falls Pool', note: 'White water and mist. Trout and the old Mossback.', biteScale: 0.9 },
+];
+
+/**
+ * Weather is a choice with teeth: it shifts which species feed, how fast bites come and
+ * how long the strike window stays open. Rain wakes the trout and the Mossback; wind
+ * chops the surface so the bobber is harder to read; overcast light makes shy fish bold.
+ * The forecast is shown a day ahead, and waiting for a change costs a cast (W).
+ */
+export const WEATHERS = [
+  { id: 'clear', name: 'Clear', biteScale: 1.0, strikeMod: 0, rollWeight: 40 },
+  { id: 'overcast', name: 'Overcast', biteScale: 1.15, strikeMod: 0.04, rollWeight: 26 },
+  { id: 'rain', name: 'Rain', biteScale: 1.3, strikeMod: 0.06, rollWeight: 20 },
+  { id: 'wind', name: 'Wind', biteScale: 0.85, strikeMod: -0.09, rollWeight: 14 },
 ];
 
 export const CAST = {

@@ -1,9 +1,10 @@
-// Everything the player reads: the top bar (day, light, spot, coins, catches), the day log
-// panel that shows what the day was worth, the power and tension meters, the bite cue that
-// must be read in a split second, banners, the tackle shop with the catch log, the day-end
-// summary and the title screen. Panels stay at the edges so the water stays clear.
+// Everything the player reads: the top bar (day, light, weather, spot, coins, catches),
+// the day log panel that shows what the day was worth, the power and tension meters, the
+// bite cue that must be read in a split second, banners, the tackle shop with the catch
+// log and the twelve-species records, the day-end summary and the title screen. Panels
+// stay at the edges so the water stays clear.
 
-import { CASTS_PER_DAY, FIELD, FONT, SPOTS, TIME_OF_DAY } from './config.js';
+import { CASTS_PER_DAY, FIELD, FONT, SPOTS, TIME_OF_DAY, WEATHERS } from './config.js';
 import { GEAR_KINDS, creelValue, nextTier, statLine } from './gear.js';
 import { tensionShare } from './fight.js';
 import { SPECIES } from './species.js';
@@ -35,18 +36,70 @@ function text(ctx, value, x, y, size, colour = INK, align = 'left', bold = false
   ctx.fillText(value, x, y);
 }
 
+/** A tiny weather glyph: sun, cloud, rain or wind, drawn to read at thumbnail size. */
+function weatherGlyph(ctx, weatherId, x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (weatherId === 'clear') {
+    ctx.fillStyle = GOLD;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 9.5, Math.sin(a) * 9.5);
+      ctx.lineTo(Math.cos(a) * 13, Math.sin(a) * 13);
+      ctx.stroke();
+    }
+  } else if (weatherId === 'wind') {
+    ctx.strokeStyle = '#bfe3f5';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    for (const dy of [-6, 0, 6]) {
+      ctx.beginPath();
+      ctx.moveTo(-12, dy);
+      ctx.quadraticCurveTo(2, dy - 4, 12, dy);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = weatherId === 'rain' ? '#8fa8c4' : '#c3d2e4';
+    ctx.beginPath();
+    ctx.ellipse(-3, 1, 10, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(5, -2, 8, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (weatherId === 'rain') {
+      ctx.strokeStyle = '#9fd0f5';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      for (const dx of [-7, 0, 7]) {
+        ctx.beginPath();
+        ctx.moveTo(dx, 7);
+        ctx.lineTo(dx - 2, 13);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function drawTopBar(ctx, state) {
   panel(ctx, 12, 8, FIELD.width - 24, 46, 12);
   const tod = TIME_OF_DAY[state.tod];
+  const weather = WEATHERS[state.weather];
   text(ctx, 'DAWNLIGHT DRIFT', 28, 31, 22, GOLD, 'left', true);
-  text(ctx, `Day ${state.day}`, 300, 31, 21, INK, 'left', true);
+  text(ctx, `Day ${state.day}`, 292, 31, 21, INK, 'left', true);
   ctx.fillStyle = tod.id === 'night' ? '#dfeaff' : GOLD;
   ctx.beginPath();
-  ctx.arc(408, 31, 9, 0, Math.PI * 2);
+  ctx.arc(392, 31, 9, 0, Math.PI * 2);
   ctx.fill();
-  text(ctx, tod.name, 424, 31, 21);
-  text(ctx, SPOTS[state.spot].name, 540, 31, 21);
-  text(ctx, `Casts ${state.castsToday}/${CASTS_PER_DAY}`, 790, 31, 20, MUTED);
+  text(ctx, tod.name, 406, 31, 20);
+  weatherGlyph(ctx, weather.id, 492, 31);
+  text(ctx, weather.name, 510, 31, 20, weather.id === 'rain' ? '#9fd0f5' : INK, 'left', true);
+  text(ctx, SPOTS[state.spot].name, 632, 31, 20);
+  text(ctx, `Casts ${state.castsToday}/${CASTS_PER_DAY}`, 806, 31, 19, MUTED);
   // Coins.
   ctx.fillStyle = GOLD;
   ctx.beginPath();
@@ -62,17 +115,27 @@ function drawTopBar(ctx, state) {
 
 function drawSpotTabs(ctx, state) {
   for (let i = 0; i < SPOTS.length; i += 1) {
-    const x = 14 + i * 184;
+    const x = 14 + i * 154;
     const active = state.spot === i;
     ctx.fillStyle = active ? 'rgba(255,209,102,0.92)' : PANEL;
     ctx.strokeStyle = PANEL_EDGE;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(x, 62, 176, 32, 9);
+    ctx.roundRect(x, 62, 146, 32, 9);
     ctx.fill();
     ctx.stroke();
-    text(ctx, `${i + 1} ${SPOTS[i].name}`, x + 88, 79, 16, active ? '#22304a' : INK, 'center', true);
+    text(ctx, `${i + 1} ${SPOTS[i].name}`, x + 73, 79, 14.5, active ? '#22304a' : INK, 'center', true);
   }
+  // The forecast rides with the tabs: tomorrow's sky, one glance away.
+  const fx = 14 + SPOTS.length * 154 + 2;
+  ctx.fillStyle = PANEL;
+  ctx.strokeStyle = PANEL_EDGE;
+  ctx.beginPath();
+  ctx.roundRect(fx, 62, 196, 32, 9);
+  ctx.fill();
+  ctx.stroke();
+  weatherGlyph(ctx, WEATHERS[state.forecast].id, fx + 24, 79);
+  text(ctx, `Tomorrow: ${WEATHERS[state.forecast].name}`, fx + 44, 79, 15, MUTED, 'left', true);
 }
 
 function drawDayLog(ctx, state) {
@@ -80,7 +143,7 @@ function drawDayLog(ctx, state) {
   const y = 62;
   const w = 262;
   const rows = state.log.slice(-4).reverse();
-  const h = 46 + Math.max(1, rows.length) * 27 + 44;
+  const h = 46 + Math.max(1, rows.length) * 27 + 68;
   panel(ctx, x, y, w, h);
   text(ctx, `DAY ${state.day} LOG`, x + 14, y + 20, 18, GOLD, 'left', true);
   text(ctx, `${state.catchesToday} caught`, x + w - 14, y + 20, 16, GOOD, 'right', true);
@@ -93,13 +156,16 @@ function drawDayLog(ctx, state) {
     text(ctx, `${entry.kg.toFixed(2)} kg`, x + 188, ry, 15, MUTED, 'right');
     text(ctx, `${entry.value}c`, x + w - 14, ry, 17, GOLD, 'right', true);
   });
-  const footY = y + h - 22;
+  const footY = y + h - 46;
   ctx.strokeStyle = PANEL_EDGE;
   ctx.beginPath();
   ctx.moveTo(x + 12, footY - 14);
   ctx.lineTo(x + w - 12, footY - 14);
   ctx.stroke();
   text(ctx, `Sold ${state.dayEarned}c · Creel ${creelValue(state)}c`, x + 14, footY + 2, 16, INK, 'left', true);
+  const found = Object.keys(state.records).length;
+  text(ctx, `Species found ${found}/${SPECIES.length}`, x + 14, footY + 26, 15, found >= SPECIES.length ? GOLD : MUTED, 'left', true);
+  text(ctx, `Tmrw: ${WEATHERS[state.forecast].name}`, x + w - 14, footY + 26, 14, MUTED, 'right');
 }
 
 function drawMessage(ctx, state) {
@@ -137,7 +203,7 @@ function drawMeters(ctx, state, stats) {
     // A slim meter hugging the bottom edge: the water keeps the frame, the cue keeps its size.
     ctx.fillStyle = 'rgba(9,20,36,0.82)';
     ctx.beginPath();
-    ctx.roundRect(x - 12, y - 36, w + 24, 62, 10);
+    ctx.roundRect(x - 66, y - 36, w + 78, 62, 10);
     ctx.fill();
     // Green band where reeling tires the fish.
     const greenL = x + (30 / stats.tensionLimit) * w;
@@ -161,12 +227,16 @@ function drawMeters(ctx, state, stats) {
     ctx.fillRect(x, y + 18, w * Math.max(0, fight.stamina / fight.maxStamina), 4);
     const cue = fight.runPhase === 'run'
       ? 'IT IS RUNNING — LET GO!'
-      : fight.runPhase === 'warn'
-        ? 'It is about to run…'
-        : fight.stamina <= 0
-          ? 'It is tired — reel it in!'
-          : 'Hold to reel · green band tires it';
-    text(ctx, cue, cx, y - 18, 22, fight.runPhase === 'run' ? BAD : INK, 'center', true);
+      : share > 0.88
+        ? 'SNAP RISK — EASE OFF!'
+        : fight.runPhase === 'warn'
+          ? 'It is about to run…'
+          : fight.stamina <= 0
+            ? 'It is tired — reel it in!'
+            : 'Hold to reel · green band tires it';
+    text(ctx, cue, cx, y - 18, 22, fight.runPhase === 'run' || share > 0.88 ? BAD : INK, 'center', true);
+    text(ctx, `${Math.round(Math.min(1, share) * 100)}%`, x - 14, y + 7, 17, share > 0.85 ? BAD : share > 0.6 ? GOLD : GOOD, 'right', true);
+    text(ctx, 'FISH', x - 14, y + 20, 11, MUTED, 'right', true);
     text(ctx, `Line ${Math.round(fight.dist)} m · ${fight.species.name} ${fight.kg.toFixed(2)} kg`, cx + w / 2 + 24, y + 6, 16, MUTED, 'left');
   }
 }
@@ -241,36 +311,39 @@ function drawShop(ctx, state) {
   panel(ctx, 70, 56, FIELD.width - 140, FIELD.height - 112, 16);
   text(ctx, 'TACKLE SHOP & CATCH LOG', 100, 92, 28, GOLD, 'left', true);
   text(ctx, `${state.coins} coins`, FIELD.width - 100, 92, 24, GOLD, 'right', true);
+  weatherGlyph(ctx, WEATHERS[state.weather].id, 116, 120);
+  text(ctx, `${WEATHERS[state.weather].name} today · Tomorrow: ${WEATHERS[state.forecast].name} · Species ${Object.keys(state.records).length}/${SPECIES.length} · 4 waters · 12 tackle`, 136, 120, 15, MUTED);
 
-  // Left: the catch log, the day-so-far line, then the records — three stacked blocks
-  // with a divider between them, spaced so no line can touch the next at any catch count.
+  // Left: the catch log, the day-so-far line, then the twelve records in two columns —
+  // spaced so no line can touch the next at any catch count.
   const lx = 100;
-  text(ctx, `Caught on day ${state.day}`, lx, 140, 20, INK, 'left', true);
-  const todays = state.log.filter((e) => e.day === state.day).slice(-9);
-  if (todays.length === 0) text(ctx, 'Nothing yet — the lake owes you one.', lx, 172, 17, MUTED);
+  text(ctx, `Caught on day ${state.day}`, lx, 152, 20, INK, 'left', true);
+  const todays = state.log.filter((e) => e.day === state.day).slice(-7);
+  if (todays.length === 0) text(ctx, 'Nothing yet — the lake owes you one.', lx, 182, 17, MUTED);
   todays.forEach((entry, i) => {
-    const y = 170 + i * 28;
-    text(ctx, entry.name, lx, y, 18, entry.record ? GOLD : INK, 'left', entry.record);
-    text(ctx, `${entry.kg.toFixed(2)} kg`, lx + 250, y, 17, MUTED, 'right');
-    text(ctx, `${entry.value}c`, lx + 330, y, 18, GOLD, 'right', true);
+    const y = 182 + i * 27;
+    text(ctx, entry.name, lx, y, 17, entry.record ? GOLD : INK, 'left', entry.record);
+    text(ctx, `${entry.kg.toFixed(2)} kg`, lx + 250, y, 16, MUTED, 'right');
+    text(ctx, `${entry.value}c`, lx + 330, y, 17, GOLD, 'right', true);
     if (entry.record) text(ctx, 'RECORD', lx + 420, y, 14, GOOD, 'left', true);
   });
   const biggest = state.log.filter((e) => e.day === state.day).reduce((b, e) => (b === null || e.kg > b.kg ? e : b), null);
   ctx.strokeStyle = PANEL_EDGE;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(lx, 408);
-  ctx.lineTo(lx + 500, 408);
+  ctx.moveTo(lx, 378);
+  ctx.lineTo(lx + 500, 378);
   ctx.stroke();
-  text(ctx, `Day ${state.day} so far: ${state.catchesToday} fish · sold ${state.dayEarned}c · biggest ${biggest ? `${biggest.name} ${biggest.kg.toFixed(2)} kg` : '—'}`, lx, 430, 15, MUTED);
-  text(ctx, 'Biggest of each kind', lx, 466, 19, INK, 'left', true);
+  text(ctx, `Day ${state.day} so far: ${state.catchesToday} fish · sold ${state.dayEarned}c · biggest ${biggest ? `${biggest.name} ${biggest.kg.toFixed(2)} kg` : '—'}`, lx, 398, 15, MUTED);
+  text(ctx, 'Biggest of each kind — 12 species', lx, 428, 19, INK, 'left', true);
   SPECIES.forEach((species, i) => {
     const best = state.records[species.id];
-    const y = 494 + i * 23;
+    const colX = lx + (i % 2) * 262;
+    const y = 458 + Math.floor(i / 2) * 31;
     // A thumbnail of the species itself beside its record: the log you can recognise.
-    drawFish(ctx, species, lx + 30, y, 44, 1, i * 1.7, 0);
-    text(ctx, species.name, lx + 86, y, 16, best ? INK : MUTED);
-    text(ctx, best ? `${best.toFixed(2)} kg` : '—', lx + 330, y, 16, best ? GOLD : MUTED, 'right');
+    drawFish(ctx, species, colX + 24, y, 38, 1, i * 1.7, 0);
+    text(ctx, species.name, colX + 58, y, 14.5, best ? INK : MUTED);
+    text(ctx, best ? `${best.toFixed(2)}` : '—', colX + 248, y, 14.5, best ? GOLD : MUTED, 'right', true);
   });
 
   // Right: sell the creel, then the three gear ladders.
@@ -292,6 +365,13 @@ function drawShop(ctx, state) {
     ctx.fill();
     const ink = afford ? '#22304a' : INK;
     text(ctx, `${entry.label}: ${owned.name}`, r.x + 16, r.y + 20, 19, ink, 'left', true);
+    // Tier pips: how far up this ladder you are, of four.
+    for (let p = 0; p < entry.tiers.length; p += 1) {
+      ctx.fillStyle = p <= state.gear[entry.kind] ? (afford ? '#22304a' : GOLD) : 'rgba(255,255,255,0.3)';
+      ctx.beginPath();
+      ctx.arc(r.x + r.w - 88 + p * 18, r.y + 70, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (next) {
       text(ctx, `BUY ${next.name} — ${next.price}c`, r.x + r.w - 16, r.y + 20, 18, ink, 'right', true);
       text(ctx, next.note, r.x + 16, r.y + 46, 16, afford ? '#4a3a10' : MUTED);
@@ -325,13 +405,15 @@ function drawDayEnd(ctx, state) {
     [`Still in the creel`, `${s.creelValue}c`],
     [`Biggest fish`, s.biggest ? `${s.biggest.name} · ${s.biggest.kg.toFixed(2)} kg` : '—'],
     [`Coins in purse`, `${state.coins}c`],
+    [`Sky today → tomorrow`, `${s.weather ?? ''} → ${s.forecast ?? ''}`],
+    [`Species found`, `${s.speciesFound ?? 0}/${SPECIES.length}`],
   ];
   lines.forEach(([label, value], i) => {
-    const y = 252 + i * 44;
-    text(ctx, label, 396, y, 20, MUTED);
-    text(ctx, value, FIELD.width - 396, y, 21, INK, 'right', true);
+    const y = 240 + i * 34;
+    text(ctx, label, 396, y, 19, MUTED);
+    text(ctx, value, FIELD.width - 396, y, 20, INK, 'right', true);
   });
-  text(ctx, `Press ENTER for day ${s.day + 1}`, FIELD.width / 2, 486, 20, GOOD, 'center', true);
+  text(ctx, `Press ENTER for day ${s.day + 1}`, FIELD.width / 2, 492, 20, GOOD, 'center', true);
 }
 
 function drawTitle(ctx, state) {
@@ -339,18 +421,18 @@ function drawTitle(ctx, state) {
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   panel(ctx, 300, 96, 680, 440, 18);
   text(ctx, 'DAWNLIGHT DRIFT', FIELD.width / 2, 156, 52, GOLD, 'center', true);
-  text(ctx, 'A quiet lake, seven fish, and a line you must read.', FIELD.width / 2, 200, 20, INK, 'center');
+  text(ctx, 'Four waters, four weathers, twelve fish — and a line you must read.', FIELD.width / 2, 200, 20, INK, 'center');
   const lines = [
-    'Pick a spot (1 · 2 · 3) and mind the light — fish keep hours.',
+    'Pick a spot (1–4), mind the light (T) and the sky (W) — fish keep hours and weather.',
     'Aim with the mouse, HOLD to charge, release to cast.',
     'Nibbles dip the bobber a little. The real bite PLUNGES it:',
     'strike then, and only then.',
     'Hold to reel. When the fish runs, LET GO or the line snaps.',
-    'Sell your catch, buy better tackle, chase the Aurora Koi at dawn.',
+    'Sell your catch, buy better tackle: koi at dawn, the Mossback in the rain.',
   ];
-  lines.forEach((line, i) => text(ctx, line, FIELD.width / 2, 248 + i * 30, 18, i === 3 ? GOLD : MUTED, 'center', i === 3));
+  lines.forEach((line, i) => text(ctx, line, FIELD.width / 2, 248 + i * 30, 17.5, i === 3 ? GOLD : MUTED, 'center', i === 3));
   // A little parade of the lake's fish under the words.
-  const parade = [SPECIES[1], SPECIES[3], SPECIES[6]];
+  const parade = [SPECIES[7], SPECIES[5], SPECIES[10]];
   parade.forEach((species, i) => {
     drawFish(ctx, species, 480 + i * 170, 452, 120, 1, state.time * 6 + i * 2, 0);
   });

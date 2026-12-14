@@ -1,13 +1,14 @@
-// The lake's rules and state, with no drawing and no browser in it: spots and the day's
-// clock, aiming and casting, the wait for a bite (nibbles that must not be struck at, then
-// the real plunge that must), the fight, the creel, the catch log, records and the shop.
-// step() advances one fixed step from one input snapshot and returns what happened as bit
-// flags, so main.js can play sounds and announce without the world knowing about either.
+// The lake's rules and state, with no drawing and no browser in it: spots, the day's
+// clock and the weather, aiming and casting, the wait for a bite (nibbles that must not
+// be struck at, then the real plunge that must), the fight, the creel, the catch log,
+// records and the shop. step() advances one fixed step from one input snapshot and
+// returns what happened as bit flags, so main.js can play sounds and announce without
+// the world knowing about either.
 
-import { BITE, CASTS_PER_DAY, FIELD, PIXELS_PER_METRE, ROD_TIP, SPOTS, TIME_OF_DAY } from './config.js';
+import { BITE, CASTS_PER_DAY, FIELD, PIXELS_PER_METRE, ROD_TIP, SPOTS, TIME_OF_DAY, WEATHERS } from './config.js';
 import { castZone, chargePower, clampAngle, createFlight, landingDistanceM, stepFlight } from './cast.js';
 import { FIGHT_ESCAPED, FIGHT_LANDED, FIGHT_RUN_START, FIGHT_RUN_WARN, FIGHT_SNAPPED, createFight, stepFight } from './fight.js';
-import { buyGear, creelValue, deriveStats, sellCreel } from './gear.js';
+import { buyGear, creelValue, deriveStats, lureWeatherBonus, sellCreel } from './gear.js';
 import { randInt, randRange } from './random.js';
 import { makeBubble, makeCoinPop, makeRing, makeSplash, stepParticles as stepParticlesState } from './particles.js';
 import { SPECIES, fishLengthPx, fishValue, pickSpecies, rollWeight, speciesById } from './species.js';
@@ -37,6 +38,8 @@ export function createWorld(random) {
     day: 1,
     tod: 0,
     spot: 0,
+    weather: 0,
+    forecast: 2,
     castsToday: 0,
     coins: 12,
     gear: { rod: 0, line: 0, lure: 0 },
@@ -66,17 +69,37 @@ export function createWorld(random) {
     shopNote: '',
   };
 
-  for (let i = 0; i < AMBIENT_COUNT; i += 1) {
-    state.ambient.push({
-      species: SPECIES[randInt(random, 0, 5)],
-      x: randRange(random, 380, 1240),
-      y: randRange(random, FIELD.waterY + 54, FIELD.height - 84),
-      dir: random() < 0.5 ? -1 : 1,
-      speed: randRange(random, 14, 34),
-      phase: randRange(random, 0, 6.28),
-      kg: randRange(random, 0.3, 2.6),
-    });
+  function rollWeather() {
+    const total = WEATHERS.reduce((sum, w) => sum + w.rollWeight, 0);
+    let roll = random() * total;
+    for (let i = 0; i < WEATHERS.length; i += 1) {
+      roll -= WEATHERS[i].rollWeight;
+      if (roll <= 0) return i;
+    }
+    return 0;
   }
+
+  state.weather = rollWeather();
+  state.forecast = rollWeather();
+
+  /** The fish drifting in frame are the ones this spot, hour and weather actually hold. */
+  function refreshAmbient() {
+    state.ambient = [];
+    for (let i = 0; i < AMBIENT_COUNT; i += 1) {
+      const zone = ['near', 'mid', 'far'][randInt(random, 0, 2)];
+      const species = pickSpecies(random, SPOTS[state.spot].id, TIME_OF_DAY[state.tod].id, zone, 0.4, WEATHERS[state.weather].id) ?? SPECIES[0];
+      state.ambient.push({
+        species,
+        x: randRange(random, 380, 1240),
+        y: randRange(random, FIELD.waterY + 54, FIELD.height - 84),
+        dir: random() < 0.5 ? -1 : 1,
+        speed: randRange(random, 14, 34),
+        phase: randRange(random, 0, 6.28),
+        kg: randRange(random, species.minKg, Math.min(species.maxKg, species.minKg + 2.2)),
+      });
+    }
+  }
+  refreshAmbient();
 
   function stats() {
     return deriveStats(state.gear);
@@ -137,6 +160,9 @@ export function createWorld(random) {
       earned: state.dayEarned,
       creelValue: creelValue(state),
       biggest,
+      weather: WEATHERS[state.weather].name,
+      forecast: WEATHERS[state.forecast].name,
+      speciesFound: Object.keys(state.records).length,
     };
     state.phase = 'dayend';
   }
@@ -148,15 +174,19 @@ export function createWorld(random) {
     state.catchesToday = 0;
     state.dayEarned = 0;
     state.daySummary = null;
+    state.weather = state.forecast;
+    state.forecast = rollWeather();
     state.phase = 'aim';
-    state.message = `Day ${state.day}. The lake is calm again.`;
+    refreshAmbient();
+    state.message = `Day ${state.day}. ${WEATHERS[state.weather].name} over the lake — tomorrow looks ${WEATHERS[state.forecast].name.toLowerCase()}.`;
   }
 
   function beginWait(landX) {
     const distanceM = landingDistanceM(landX);
     const zone = castZone(distanceM, stats());
     const spot = SPOTS[state.spot];
-    const species = pickSpecies(random, spot.id, TIME_OF_DAY[state.tod].id, zone, stats().rareBias);
+    const weather = WEATHERS[state.weather];
+    const species = pickSpecies(random, spot.id, TIME_OF_DAY[state.tod].id, zone, stats().rareBias, weather.id);
     state.bobber = { x: landX, y: FIELD.waterY, dip: 0 };
     state.wait = {
       species,
@@ -164,7 +194,7 @@ export function createWorld(random) {
       zone,
       distanceM,
       stage: species === null ? 'empty' : 'approach',
-      timer: species === null ? 3.2 : randRange(random, BITE.approachMin, BITE.approachMax) / (stats().biteRate * spot.biteScale),
+      timer: species === null ? 3.2 : randRange(random, BITE.approachMin, BITE.approachMax) / (stats().biteRate * spot.biteScale * weather.biteScale * lureWeatherBonus(stats(), weather.id)),
       nibblesLeft: randInt(random, BITE.nibbleMin, BITE.nibbleMax),
       dipping: false,
       fishT: 0,
@@ -244,7 +274,7 @@ export function createWorld(random) {
           events |= EV_NIBBLE;
         } else {
           w.stage = 'bite';
-          w.timer = stats().strikeWindow;
+          w.timer = Math.max(0.35, stats().strikeWindow + WEATHERS[state.weather].strikeMod);
           state.bobber.dip = 1;
           addRipple(bobX, true);
           addSplash(bobX, 6, 0.6);
@@ -355,19 +385,28 @@ export function createWorld(random) {
       return events;
     }
     if (state.phase !== 'aim') return events;
-    if (action === 'spot0' || action === 'spot1' || action === 'spot2') {
+    if (action === 'spot0' || action === 'spot1' || action === 'spot2' || action === 'spot3') {
       state.spot = Number(action.slice(4));
+      refreshAmbient();
       state.message = `${SPOTS[state.spot].name}. ${SPOTS[state.spot].note}`;
     } else if (action === 'time') {
       if (state.tod < TIME_OF_DAY.length - 1) {
         state.tod += 1;
         state.castsToday += 1;
+        refreshAmbient();
         state.message = `You wait for ${TIME_OF_DAY[state.tod].name.toLowerCase()}. Different fish stir now.`;
         if (state.castsToday >= CASTS_PER_DAY) { endDay(); events |= EV_DAYEND; }
       } else {
         endDay();
         events |= EV_DAYEND;
       }
+    } else if (action === 'weather') {
+      state.weather = state.forecast;
+      state.forecast = rollWeather();
+      state.castsToday += 1;
+      refreshAmbient();
+      state.message = `The sky turns ${WEATHERS[state.weather].name.toLowerCase()}. ${state.weather === 2 ? 'Rain — the trout and the Mossback stir.' : state.weather === 3 ? 'Wind chops the surface; read the bobber closely.' : 'Different fish feed in this light.'}`;
+      if (state.castsToday >= CASTS_PER_DAY) { endDay(); events |= EV_DAYEND; }
     } else if (action === 'shop') {
       state.phase = 'shop';
       state.shopNote = '';
@@ -468,5 +507,5 @@ export function createWorld(random) {
     return fishLengthPx(species, kg);
   }
 
-  return { state, step, stats, addCatch, startFightWith, openShop, endDay, nextDay, fishLength, addSplash, addRipple, addBubbles, addCoinPop };
+  return { state, step, stats, addCatch, startFightWith, openShop, endDay, nextDay, fishLength, addSplash, addRipple, addBubbles, addCoinPop, refreshAmbient };
 }

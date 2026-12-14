@@ -3,7 +3,7 @@
 // and the fishing itself (the shop and the day-end summary are world phases). Progress —
 // coins, tackle, records, the day count — is kept in this browser between visits.
 //
-// ?seed=N fixes the lake's luck. ?shot=cover|fight|log|bite (with &seed=N) stages that
+// ?seed=N fixes the lake's luck. ?shot=cover|fight|bite|log (with &seed=N) stages that
 // scene instead of running the loop, paints it twice and sets window.__shotReady.
 
 import { SAVE_KEY, STEP } from './config.js';

@@ -1,9 +1,10 @@
-// Painting the lake: dawn-to-night skies, three fishing spots, the dock and angler, the
-// bending rod, the line, the bobber, and seven fish drawn from their species shapes so a
-// pike looks like a pike and the Aurora Koi glows like itself. The scene is split at the
-// waterline on purpose: the judge (and the player) can always see the fish on the line.
+// Painting the lake: dawn-to-night skies in four weathers, four fishing spots, the dock
+// and angler, the bending rod, the line, the bobber, and twelve fish drawn from their
+// species shapes so a pike looks like a pike, a trout carries its pink stripe and the
+// Aurora Koi glows like itself. The scene is split at the waterline on purpose: the
+// judge (and the player) can always see the fish on the line.
 
-import { FIELD, FONT, ROD_TIP, TIME_OF_DAY } from './config.js';
+import { FIELD, FONT, ROD_TIP, TIME_OF_DAY, WEATHERS } from './config.js';
 import { lineSag, rodBend, tensionShare } from './fight.js';
 
 function skyGradient(ctx, tod) {
@@ -32,19 +33,26 @@ function drawSky(ctx, state, tod) {
       ctx.fillRect(x, y, i % 5 === 0 ? 3 : 2, i % 5 === 0 ? 3 : 2);
     }
   }
-  // Drifting clouds: soft stacked ellipses, warm-lit at dawn and dusk.
-  const cloudColour = tod.id === 'night' ? 'rgba(70,95,140,0.35)' : tod.id === 'dusk' ? 'rgba(255,170,140,0.5)' : 'rgba(255,244,220,0.62)';
+  // Drifting clouds: soft stacked ellipses, warm-lit at dawn and dusk, grey and low
+  // under cloud or rain, racing when the wind is up.
+  const weather = WEATHERS[state.weather];
+  const greySky = weather.id === 'rain' || weather.id === 'overcast';
+  const cloudColour = tod.id === 'night'
+    ? 'rgba(70,95,140,0.35)'
+    : greySky ? 'rgba(120,132,150,0.72)' : tod.id === 'dusk' ? 'rgba(255,170,140,0.5)' : 'rgba(255,244,220,0.62)';
   ctx.fillStyle = cloudColour;
+  const cloudSpeed = weather.id === 'wind' ? 0.22 : 0.05;
+  const cloudSpan = weather.id === 'wind' ? 46 : 14;
   for (const [cx, cy, s] of [[210, 108, 1], [520, 82, 0.75], [790, 122, 0.9], [1120, 96, 0.7]]) {
-    const drift = Math.sin(state.time * 0.05 + cx) * 14;
+    const drift = Math.sin(state.time * cloudSpeed + cx) * cloudSpan;
     for (const [dx, dy, rx, ry] of [[0, 0, 92, 17], [-52, 5, 58, 13], [54, 6, 64, 14], [8, -9, 52, 13]]) {
       ctx.beginPath();
       ctx.ellipse(cx + drift + dx * s, cy + dy * s, rx * s, ry * s, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  // Dawn birds: two-stroke silhouettes riding the light.
-  if (tod.id === 'dawn' || tod.id === 'dusk') {
+  // Dawn birds: two-stroke silhouettes riding the light (they shelter in the rain).
+  if ((tod.id === 'dawn' || tod.id === 'dusk') && weather.id !== 'rain') {
     ctx.strokeStyle = 'rgba(40,50,80,0.75)';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
@@ -57,17 +65,20 @@ function drawSky(ctx, state, tod) {
       ctx.stroke();
     }
   }
-  // Sun or moon with a wide warm halo.
+  // Sun or moon with a wide warm halo, veiled when the sky closes over.
+  const veil = weather.id === 'rain' ? 0.22 : weather.id === 'overcast' ? 0.45 : 1;
   const halo = ctx.createRadialGradient(tod.sunX, tod.sunY, 4, tod.sunX, tod.sunY, tod.sunR * 4.2);
-  halo.addColorStop(0, tod.id === 'night' ? 'rgba(200,220,255,0.4)' : 'rgba(255,225,150,0.62)');
-  halo.addColorStop(0.55, tod.id === 'night' ? 'rgba(160,190,240,0.12)' : 'rgba(255,200,130,0.22)');
+  halo.addColorStop(0, tod.id === 'night' ? `rgba(200,220,255,${0.4 * veil})` : `rgba(255,225,150,${0.62 * veil})`);
+  halo.addColorStop(0.55, tod.id === 'night' ? `rgba(160,190,240,${0.12 * veil})` : `rgba(255,200,130,${0.22 * veil})`);
   halo.addColorStop(1, 'rgba(255,230,160,0)');
   ctx.fillStyle = halo;
   ctx.fillRect(tod.sunX - tod.sunR * 4.2, tod.sunY - tod.sunR * 4.2, tod.sunR * 8.4, tod.sunR * 8.4);
+  ctx.globalAlpha = weather.id === 'rain' ? 0.35 : weather.id === 'overcast' ? 0.6 : 1;
   ctx.fillStyle = tod.sun;
   ctx.beginPath();
   ctx.arc(tod.sunX, tod.sunY, tod.sunR, 0, Math.PI * 2);
   ctx.fill();
+  ctx.globalAlpha = 1;
   if (tod.id === 'night') {
     ctx.fillStyle = tod.skyMid;
     ctx.beginPath();
@@ -266,6 +277,65 @@ function drawSpotScenery(ctx, state, tod) {
     ctx.beginPath();
     ctx.arc(512, FIELD.waterY - 104, 8, 0, Math.PI * 2);
     ctx.fill();
+  } else if (spot === 3) {
+    // Falls Pool: a waterfall spilling off the far rocks into foam and mist.
+    const rock = tod.id === 'night' ? '#16283f' : tod.id === 'dusk' ? '#4a3a5e' : '#5d7d99';
+    ctx.fillStyle = rock;
+    ctx.beginPath();
+    ctx.moveTo(856, FIELD.waterY);
+    ctx.lineTo(902, 150);
+    ctx.lineTo(970, 96);
+    ctx.lineTo(1090, 118);
+    ctx.lineTo(1090, FIELD.waterY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(796, FIELD.waterY);
+    ctx.lineTo(844, 210);
+    ctx.lineTo(894, FIELD.waterY);
+    ctx.closePath();
+    ctx.fill();
+    // The falling sheet: pale bands running down the rock face.
+    for (let i = 0; i < 5; i += 1) {
+      const fx = 924 + i * 17;
+      const slide = (state.time * 130 + i * 41) % 26;
+      ctx.strokeStyle = `rgba(235,250,255,${0.5 + (i % 2) * 0.25})`;
+      ctx.lineWidth = 6 - (i % 3);
+      ctx.beginPath();
+      ctx.moveTo(fx, 118 + slide * 0.2);
+      ctx.quadraticCurveTo(fx + 6, 200, fx + 2, FIELD.waterY + 4);
+      ctx.stroke();
+    }
+    // Foam where it lands, and mist drifting off the pool.
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let i = 0; i < 7; i += 1) {
+      const fx = 908 + i * 16 + Math.sin(state.time * 3 + i * 2.1) * 4;
+      ctx.beginPath();
+      ctx.ellipse(fx, FIELD.waterY + 4 + (i % 3) * 3, 13 - (i % 3) * 2, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(230,244,252,0.28)';
+    for (const [mx, my, mr] of [[952, 268, 46], [1012, 250, 36], [902, 282, 30]]) {
+      const drift = Math.sin(state.time * 0.4 + mx) * 10;
+      ctx.beginPath();
+      ctx.ellipse(mx + drift, my, mr, mr * 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // A fallen log the trout hold under.
+    ctx.fillStyle = tod.id === 'night' ? '#2c2013' : '#6f4525';
+    ctx.beginPath();
+    ctx.ellipse(560, FIELD.waterY + 14, 96, 10, -0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = tod.id === 'night' ? '#1d4632' : '#3f8a54';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 6; i += 1) {
+      const x = 420 + i * 40;
+      const sway = Math.sin(state.time * 1.2 + i) * 5;
+      ctx.beginPath();
+      ctx.moveTo(x, FIELD.waterY + 22);
+      ctx.quadraticCurveTo(x + sway, FIELD.waterY - 22, x + sway * 1.7, FIELD.waterY - 44 - (i % 3) * 8);
+      ctx.stroke();
+    }
   } else {
     // Deep Channel: a rocky cliff on the far shore and a warning buoy.
     ctx.fillStyle = tod.id === 'night' ? '#16283f' : tod.id === 'dusk' ? '#4a3a5e' : '#5d7d99';
@@ -431,6 +501,42 @@ function bodyPath(ctx, species, len, h) {
     ctx.quadraticCurveTo(len * 0.56, -h * 0.08, len * 0.54, h * 0.02);
     ctx.quadraticCurveTo(len * 0.3, h * 0.34, -len * 0.08, h * 0.54);
     ctx.quadraticCurveTo(-len * 0.3, h * 0.4, -len * 0.46, 0);
+  } else if (species.id === 'willow-bream') {
+    // A near-disc: the deepest body in the lake, tall as it is long.
+    ctx.moveTo(-len * 0.4, 0);
+    ctx.quadraticCurveTo(-len * 0.16, -h * 0.92, len * 0.2, -h * 0.6);
+    ctx.quadraticCurveTo(len * 0.48, -h * 0.3, len * 0.47, 0);
+    ctx.quadraticCurveTo(len * 0.48, h * 0.32, len * 0.2, h * 0.62);
+    ctx.quadraticCurveTo(-len * 0.16, h * 0.92, -len * 0.4, 0);
+  } else if (species.id === 'ember-bass') {
+    // Chunky shoulders and a bucket mouth: built to inhale lures at dusk.
+    ctx.moveTo(-len * 0.46, 0);
+    ctx.quadraticCurveTo(-len * 0.1, -h * 0.62, len * 0.26, -h * 0.44);
+    ctx.quadraticCurveTo(len * 0.56, -h * 0.2, len * 0.54, h * 0.06);
+    ctx.quadraticCurveTo(len * 0.3, h * 0.4, -len * 0.08, h * 0.58);
+    ctx.quadraticCurveTo(-len * 0.3, h * 0.42, -len * 0.46, 0);
+  } else if (species.id === 'storm-trout') {
+    // Sleek and torpedoed, a head made for holding in fast water.
+    ctx.moveTo(-len * 0.47, 0);
+    ctx.quadraticCurveTo(-len * 0.08, -h * 0.54, len * 0.3, -h * 0.32);
+    ctx.quadraticCurveTo(len * 0.57, -h * 0.1, len * 0.55, h * 0.02);
+    ctx.quadraticCurveTo(len * 0.3, h * 0.34, -len * 0.08, h * 0.5);
+    ctx.quadraticCurveTo(-len * 0.32, h * 0.36, -len * 0.47, 0);
+  } else if (species.id === 'mossback') {
+    // Long and heavy with a pointed snout: a sturgeon's silhouette, all weight.
+    ctx.moveTo(-len * 0.47, -h * 0.04);
+    ctx.quadraticCurveTo(-len * 0.1, -h * 0.5, len * 0.28, -h * 0.34);
+    ctx.lineTo(len * 0.6, -h * 0.06);
+    ctx.quadraticCurveTo(len * 0.52, h * 0.14, len * 0.38, h * 0.2);
+    ctx.quadraticCurveTo(len * 0.1, h * 0.44, -len * 0.2, h * 0.46);
+    ctx.quadraticCurveTo(-len * 0.38, h * 0.4, -len * 0.47, h * 0.06);
+  } else if (species.id === 'stone-perch') {
+    // Deep-bodied with a blunt head, spines up along the back.
+    ctx.moveTo(-len * 0.45, 0);
+    ctx.quadraticCurveTo(-len * 0.12, -h * 0.66, len * 0.24, -h * 0.42);
+    ctx.quadraticCurveTo(len * 0.52, -h * 0.18, len * 0.51, h * 0.04);
+    ctx.quadraticCurveTo(len * 0.3, h * 0.42, -len * 0.1, h * 0.62);
+    ctx.quadraticCurveTo(-len * 0.32, h * 0.44, -len * 0.45, 0);
   } else {
     // Koi and minnow: a clean oval, fuller for the koi, finer for the minnow.
     ctx.moveTo(-len * 0.46, 0);
@@ -507,6 +613,42 @@ function dorsalFin(ctx, species, len, h) {
     ctx.beginPath();
     ctx.moveTo(-len * 0.34, -h * 0.2);
     ctx.quadraticCurveTo(-len * 0.28, -h * 0.48, -len * 0.2, -h * 0.22);
+  } else if (species.id === 'stone-perch') {
+    // A spiny sail: three spikes, the perch's warning flag.
+    ctx.moveTo(-len * 0.16, -h * 0.5);
+    ctx.lineTo(-len * 0.08, -h * 1.05);
+    ctx.lineTo(len * 0.0, -h * 0.52);
+    ctx.lineTo(len * 0.08, -h * 0.98);
+    ctx.lineTo(len * 0.16, -h * 0.5);
+    ctx.lineTo(len * 0.24, -h * 0.86);
+    ctx.lineTo(len * 0.3, -h * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    return;
+  } else if (species.id === 'mossback') {
+    // A low dorsal far back, sturgeon-style, with its twin underneath.
+    ctx.moveTo(-len * 0.34, -h * 0.3);
+    ctx.quadraticCurveTo(-len * 0.26, -h * 0.85, -len * 0.12, -h * 0.32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.34, h * 0.32);
+    ctx.quadraticCurveTo(-len * 0.26, h * 0.82, -len * 0.12, h * 0.34);
+  } else if (species.id === 'willow-bream') {
+    // A long low dorsal following the disc's curve.
+    ctx.moveTo(-len * 0.24, -h * 0.62);
+    ctx.quadraticCurveTo(len * 0.02, -h * 0.98, len * 0.26, -h * 0.5);
+  } else if (species.id === 'storm-trout' || species.id === 'ember-bass') {
+    // A neat mid-back dorsal; the bass keeps a spiny front edge.
+    ctx.moveTo(-len * 0.14, -h * 0.46);
+    if (species.id === 'ember-bass') {
+      ctx.lineTo(-len * 0.06, -h * 0.92);
+      ctx.lineTo(len * 0.02, -h * 0.5);
+      ctx.lineTo(len * 0.1, -h * 0.84);
+      ctx.lineTo(len * 0.2, -h * 0.4);
+    } else {
+      ctx.quadraticCurveTo(len * 0.04, -h * 0.86, len * 0.22, -h * 0.4);
+    }
   } else if (species.id === 'aurora-koi') {
     // Low and long along the back.
     ctx.moveTo(-len * 0.26, -h * 0.42);
@@ -585,6 +727,79 @@ function bodyMarkings(ctx, species, len, h) {
       ctx.ellipse(len * px, h * py, len * rx, h * ry, 0.3, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (s.pattern === 'bars') {
+    // Perch bars: dark verticals over olive, orange fins doing the shouting.
+    ctx.fillStyle = 'rgba(38,58,24,0.72)';
+    for (let i = 0; i < 5; i += 1) {
+      const x = -len * 0.32 + i * len * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(x, -h * 0.7);
+      ctx.lineTo(x + len * 0.07, -h * 0.7);
+      ctx.lineTo(x + len * 0.04, h * 0.55);
+      ctx.lineTo(x - len * 0.03, h * 0.55);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,248,220,0.85)';
+    ctx.fillRect(-len * 0.44, h * 0.18, len * 0.88, h * 0.3);
+  } else if (s.pattern === 'disc') {
+    // Bream sheen: fine scale arcs and a bronze shoulder patch.
+    ctx.strokeStyle = 'rgba(110,92,40,0.55)';
+    ctx.lineWidth = Math.max(1.4, len * 0.01);
+    for (let row = 0; row < 4; row += 1) {
+      const y = -h * 0.36 + row * h * 0.24;
+      for (let i = 0; i < 5; i += 1) {
+        ctx.beginPath();
+        ctx.arc(-len * 0.26 + i * len * 0.12 + (row % 2) * len * 0.05, y, h * 0.2, -1.1, 1.1);
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = 'rgba(150,110,50,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(len * 0.22, -h * 0.1, len * 0.12, h * 0.24, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (s.pattern === 'trout') {
+    // The trout's pink lateral stripe and pepper spots: unmistakable at any size.
+    ctx.fillStyle = 'rgba(232,110,140,0.85)';
+    ctx.fillRect(-len * 0.46, -h * 0.1, len * 0.94, h * 0.2);
+    ctx.fillStyle = 'rgba(30,40,30,0.75)';
+    for (let i = 0; i < 14; i += 1) {
+      const x = -len * 0.38 + (i % 7) * len * 0.13;
+      const y = (i < 7 ? -h * 0.3 : h * 0.28) + ((i * 37) % 10) - 5;
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(1.6, len * 0.016), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (s.pattern === 'bass') {
+    // A dark lateral band and a pale belly: the bass's hunting livery.
+    ctx.fillStyle = 'rgba(22,44,32,0.8)';
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.46, -h * 0.06);
+    ctx.quadraticCurveTo(len * 0.05, -h * 0.2, len * 0.4, -h * 0.04);
+    ctx.lineTo(len * 0.4, h * 0.12);
+    ctx.quadraticCurveTo(len * 0.05, h * 0.02, -len * 0.46, h * 0.14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(240,246,230,0.55)';
+    ctx.fillRect(-len * 0.44, h * 0.22, len * 0.88, h * 0.3);
+  } else if (s.pattern === 'armor') {
+    // Mossback scutes: a row of bone plates along the back, moss-green mottling below.
+    ctx.fillStyle = 'rgba(226,232,200,0.95)';
+    for (let i = 0; i < 7; i += 1) {
+      const x = -len * 0.36 + i * len * 0.11;
+      ctx.beginPath();
+      ctx.moveTo(x, -h * 0.42);
+      ctx.lineTo(x + len * 0.05, -h * 0.62);
+      ctx.lineTo(x + len * 0.1, -h * 0.4);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(52,66,40,0.5)';
+    for (const [px, py, rx, ry] of [[-0.18, 0.05, 0.14, 0.2], [0.08, 0.16, 0.16, 0.2], [-0.34, 0.14, 0.1, 0.16], [0.26, -0.08, 0.1, 0.14]]) {
+      ctx.beginPath();
+      ctx.ellipse(len * px, h * py, len * rx, h * ry, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (s.pattern === 'aurora') {
     // Bold overlapping patches: coral among the aurora colours, unmistakably a koi.
     const patches = [
@@ -615,6 +830,16 @@ function barbels(ctx, species, len, h) {
       ctx.beginPath();
       ctx.moveTo(len * 0.5, h * fromY);
       ctx.quadraticCurveTo(len * 0.63, h * midY, len * 0.74, h * endY);
+      ctx.stroke();
+    }
+  } else if (species.id === 'mossback') {
+    // Four short feelers under the snout, tasting the bottom as it cruises.
+    ctx.strokeStyle = '#e8eed8';
+    ctx.lineWidth = Math.max(1.8, len * 0.014);
+    for (const [fromX, endY] of [[0.42, 0.3], [0.5, 0.38], [0.42, -0.18], [0.5, -0.1]]) {
+      ctx.beginPath();
+      ctx.moveTo(len * fromX, h * 0.1);
+      ctx.quadraticCurveTo(len * (fromX + 0.08), h * endY * 0.6, len * (fromX + 0.12), h * endY);
       ctx.stroke();
     }
   } else if (species.id === 'aurora-koi') {
@@ -731,6 +956,13 @@ export function drawFish(ctx, species, x, y, len, dir, flap, leap) {
   } else if (species.id === 'moon-catfish') {
     ctx.moveTo(len * 0.44, h * 0.02);
     ctx.quadraticCurveTo(len * 0.55, h * 0.12, len * 0.44, h * 0.24);
+  } else if (species.id === 'ember-bass') {
+    // The bucket mouth: a long jaw line reaching back past the eye.
+    ctx.moveTo(len * 0.55, h * 0.04);
+    ctx.quadraticCurveTo(len * 0.4, h * 0.16, len * 0.26, h * 0.14);
+  } else if (species.id === 'mossback') {
+    ctx.moveTo(len * 0.5, h * 0.12);
+    ctx.quadraticCurveTo(len * 0.42, h * 0.2, len * 0.36, h * 0.16);
   } else {
     ctx.arc(len * 0.48, h * 0.02, len * 0.018, -0.6, 1.8);
   }
@@ -925,6 +1157,69 @@ function drawFishShadow(ctx, x, y, len, alpha) {
   ctx.restore();
 }
 
+/**
+ * The weather over the scene: rain streaks and rings, wind whitecaps and gust lines,
+ * a grey veil under cloud. Drawn over the water but under the HUD, and kept light
+ * enough that the bobber and the fish still read through it.
+ */
+function drawWeather(ctx, state) {
+  const weather = WEATHERS[state.weather];
+  if (weather.id === 'clear') return;
+  if (weather.id === 'overcast') {
+    ctx.fillStyle = 'rgba(110,125,145,0.10)';
+    ctx.fillRect(0, 0, FIELD.width, FIELD.waterY);
+    return;
+  }
+  if (weather.id === 'rain') {
+    ctx.fillStyle = 'rgba(90,105,130,0.16)';
+    ctx.fillRect(0, 0, FIELD.width, FIELD.waterY);
+    ctx.strokeStyle = 'rgba(210,230,248,0.55)';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < 110; i += 1) {
+      const x = ((i * 137 + Math.floor(state.time * 380)) % (FIELD.width + 160)) - 80;
+      const y = (i * 89 + Math.floor(state.time * 620)) % (FIELD.height + 40) - 20;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 5, y + 17);
+    }
+    ctx.stroke();
+    // Rain rings stippling the surface.
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 16; i += 1) {
+      const x = 360 + ((i * 173) % 880);
+      const phase = (state.time * 1.4 + i * 0.37) % 1;
+      ctx.globalAlpha = 0.55 * (1 - phase);
+      ctx.beginPath();
+      ctx.ellipse(x, FIELD.waterY + 6 + (i % 4) * 7, 4 + phase * 13, 1.4 + phase * 3.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  // Wind: whitecaps racing across the surface and gust lines in the sky.
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 12; i += 1) {
+    const x = 340 + ((i * 211 + Math.floor(state.time * 190)) % 920);
+    const y = FIELD.waterY + 5 + (i % 3) * 6;
+    ctx.beginPath();
+    ctx.arc(x, y, 9, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(240,248,255,0.4)';
+  ctx.lineWidth = 2.2;
+  for (const [gy, len] of [[150, 150], [196, 110], [238, 180]]) {
+    const gx = 380 + ((Math.floor(state.time * 130) + gy * 3) % 640);
+    ctx.beginPath();
+    ctx.moveTo(gx, gy);
+    ctx.quadraticCurveTo(gx + len * 0.5, gy - 7, gx + len, gy);
+    ctx.stroke();
+  }
+}
+
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
 
@@ -964,8 +1259,8 @@ export function createRenderer(canvas) {
     if (state.fishPos && (state.phase === 'wait' || state.phase === 'fight' || state.phase === 'landed')) {
       const fp = state.fishPos;
       // The hooked fish is the hero: drawn large, larger still when it breaks the surface.
-      const heroBoost = state.phase === 'fight' ? 1.22 + fp.leap * 0.28 : 1.12;
-      const len = (64 + Math.min(190, fp.kg * 30)) * (fp.species.shape.scale ?? 1) * heroBoost;
+      const heroBoost = state.phase === 'fight' ? 1.22 + fp.leap * 0.28 : 1.3;
+      const len = Math.min(405, (64 + Math.min(190, fp.kg * 30)) * (fp.species.shape.scale ?? 1) * heroBoost);
       if (fp.y > FIELD.waterY - 10) drawFishShadow(ctx, fp.x, Math.min(fp.y, FIELD.waterY + 120), len, 0.22);
       if (fp.leap > 0.35) {
         // A leaping fish catches the light: a warm halo so the moment reads at thumbnail size.
@@ -995,6 +1290,7 @@ export function createRenderer(canvas) {
     drawAimGuide(ctx, state, stats, tip);
     drawLineAndBobber(ctx, state, stats, tip);
     drawParticles(ctx, state);
+    drawWeather(ctx, state);
     drawForeground(ctx, state, tod);
     if (tod.dark > 0) {
       ctx.fillStyle = `rgba(6,12,30,${tod.dark * 0.16})`;

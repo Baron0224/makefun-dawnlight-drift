@@ -1,9 +1,9 @@
-// The screenshot scenes behind ?shot=cover|fight|log|bite. Each one stages a real moment
+// The screenshot scenes behind ?shot=cover|fight|bite|log. Each one stages a real moment
 // of the game through the world's own rules: catches are recorded with addCatch, fights
 // are fought with stepFight under a scripted hand, the bite is cast and waited for, and
 // the shop is the shop. The same seed always gives the same frame, and every frame shows
 // the whole loop at a glance: water, line, a fish on the end of it, catches counted, and
-// what the day was worth.
+// what the day was worth — across four waters, four weathers and twelve species.
 
 import { FIELD, STEP } from './config.js';
 import { speciesById } from './species.js';
@@ -41,11 +41,16 @@ function stageCover(world) {
   s.day = 3;
   s.tod = 0; // dawn
   s.spot = 2; // Deep Channel
+  s.weather = 0; // clear: the koi's sky
+  s.forecast = 2; // rain tomorrow
   s.coins = 137;
-  s.gear = { rod: 1, line: 1, lure: 1 };
-  s.records = { 'pebble-minnow': 0.28, 'amber-darter': 0.7, 'copper-carp': 2.9, 'reed-pike': 3.1 };
-  world.addCatch('pebble-minnow', 0.24);
-  world.addCatch('amber-darter', 0.61);
+  s.gear = { rod: 1, line: 1, lure: 2 };
+  s.records = {
+    'pebble-minnow': 0.28, 'amber-darter': 0.7, 'stone-perch': 1.1, 'willow-bream': 1.8,
+    'copper-carp': 2.9, 'reed-pike': 3.1, 'storm-trout': 2.4,
+  };
+  world.addCatch('stone-perch', 1.24);
+  world.addCatch('storm-trout', 2.05);
   world.addCatch('copper-carp', 3.21);
   world.addCatch('reed-pike', 2.05);
   s.castsToday = 7;
@@ -90,102 +95,87 @@ function stageCover(world) {
   // The pike just landed still pays out over the creel: the day's worth, mid-float.
   world.addCoinPop(128, FIELD.waterY - 96, 61);
   composeAmbient(s, [
-    ['reed-pike', 540, 444, 1, 2.0],
-    ['amber-darter', 1024, 404, -1, 0.65],
+    ['storm-trout', 540, 444, 1, 2.0],
+    ['stone-perch', 1024, 404, -1, 1.0],
     ['moon-catfish', 968, 542, -1, 2.5],
     ['glass-eel', 1105, 642, -1, 0.85], // low right, clear of the meter's side text
-    ['pebble-minnow', 1150, 478, -1, 0.24],
-    ['copper-carp', 436, 526, 1, 1.7],
+    ['willow-bream', 1150, 478, -1, 1.6],
+    ['ember-bass', 436, 526, 1, 2.2],
   ]);
 }
 
 function stageFight(world) {
   const s = world.state;
-  s.day = 2;
+  s.day = 4;
   s.tod = 2; // dusk
-  s.spot = 1; // Stone Pier
-  s.coins = 64;
-  s.gear = { rod: 1, line: 0, lure: 1 };
-  world.addCatch('copper-carp', 1.87);
-  world.addCatch('amber-darter', 0.44);
-  s.castsToday = 5;
-  world.startFightWith('reed-pike', 4.0, 11.5);
+  s.spot = 3; // Falls Pool
+  s.weather = 2; // rain: the Mossback's sky
+  s.forecast = 0;
+  s.coins = 212;
+  s.gear = { rod: 2, line: 1, lure: 3 };
+  s.records = { 'storm-trout': 2.4, 'ember-bass': 3.2, 'copper-carp': 2.9, 'stone-perch': 1.1 };
+  world.addCatch('storm-trout', 2.62);
+  world.addCatch('ember-bass', 3.05);
+  s.castsToday = 8;
+  s.dayEarned = 88;
+  world.startFightWith('mossback', 11.2, 12.5);
   stepSeconds(world, 1.1, { ...IDLE, held: true });
   const f = s.fight;
   f.runPhase = 'run';
   f.runTimer = 0.9;
-  f.tension = 94;
-  f.strain = 0.14;
-  f.stamina = f.maxStamina * 0.62;
+  f.tension = 118;
+  f.strain = 0.1;
+  f.stamina = f.maxStamina * 0.68;
   world.step(STEP, { ...IDLE, held: true });
-  f.tension = 94;
-  s.message = 'It is running! Let go before the cotton line snaps!';
+  f.tension = 118;
+  s.message = 'Old Mossback is running! Let go before the braided line snaps!';
   stepSeconds(world, 0.1, IDLE);
-  if (s.fight) s.fight.tension = 94;
+  if (s.fight) s.fight.tension = 118;
   if (s.fishPos) {
-    // The pike thrashes half out of the water, head up, spray flying: the run made visible.
-    s.fishPos.x = 762;
-    s.fishPos.y = FIELD.waterY - 8;
-    s.fishPos.leap = 0.68;
+    // The Mossback thrashes half out of the water, head up, spray flying: the run made visible.
+    s.fishPos.x = 692;
+    s.fishPos.y = FIELD.waterY + 4;
+    s.fishPos.leap = 0.55;
     s.fishPos.dir = 1;
-    world.addSplash(s.fishPos.x, 36, 1.55);
-    world.addSplash(s.fishPos.x + 42, 14, 1.05);
-    world.addSplash(s.fishPos.x - 36, 10, 0.9);
+    world.addSplash(s.fishPos.x, 38, 1.6);
+    world.addSplash(s.fishPos.x + 46, 16, 1.1);
+    world.addSplash(s.fishPos.x - 40, 12, 0.95);
     world.addRipple(s.fishPos.x, true);
-    world.addRipple(s.fishPos.x - 56, false);
+    world.addRipple(s.fishPos.x - 60, false);
     world.addBubbles(s.fishPos.x - 20, FIELD.waterY + 40, 5);
   }
   stepSeconds(world, 0.15, IDLE);
-  if (s.fight) s.fight.tension = 94;
+  if (s.fight) s.fight.tension = 118;
   if (s.fishPos) {
-    s.fishPos.x = 762;
-    s.fishPos.y = FIELD.waterY - 8;
-    s.fishPos.leap = 0.68;
+    s.fishPos.x = 692;
+    s.fishPos.y = FIELD.waterY + 4;
+    s.fishPos.leap = 0.55;
     s.fishPos.dir = 1;
   }
   composeAmbient(s, [
-    ['copper-carp', 520, 470, 1, 2.4],
-    ['amber-darter', 1040, 430, -1, 0.6],
+    ['storm-trout', 520, 470, 1, 2.4],
+    ['ember-bass', 1040, 430, -1, 2.6],
     ['glass-eel', 1105, 642, -1, 0.95],
-    ['pebble-minnow', 1140, 520, -1, 0.22],
+    ['stone-perch', 1140, 520, -1, 1.0],
     ['moon-catfish', 1010, 556, -1, 2.4],
   ]);
 }
 
-function stageLog(world) {
-  const s = world.state;
-  s.day = 3;
-  s.tod = 2; // dusk
-  s.spot = 1;
-  s.coins = 164;
-  s.gear = { rod: 1, line: 1, lure: 0 };
-  s.records = { 'pebble-minnow': 0.28, 'amber-darter': 0.7, 'copper-carp': 2.9, 'reed-pike': 3.1, 'glass-eel': 0.8 };
-  world.addCatch('pebble-minnow', 0.21);
-  world.addCatch('amber-darter', 0.58);
-  world.addCatch('copper-carp', 3.21);
-  world.addCatch('reed-pike', 2.64);
-  world.addCatch('glass-eel', 0.92);
-  world.addCatch('moon-catfish', 4.37);
-  s.castsToday = 9;
-  s.dayEarned = 74;
-  s.shopNote = 'Sell the creel, then the Glow Shiner is yours — dawn koi, beware.';
-  world.openShop();
-  stepSeconds(world, 0.3, IDLE);
-}
-
 function stageBite(world) {
   const s = world.state;
-  s.day = 2;
-  s.tod = 3; // night: the gold bite cue pops against dark water
-  s.spot = 2; // Deep Channel
-  s.coins = 88;
-  s.gear = { rod: 1, line: 1, lure: 1 };
-  s.records = { 'pebble-minnow': 0.28, 'amber-darter': 0.7, 'copper-carp': 2.9 };
-  world.addCatch('pebble-minnow', 0.26);
+  s.day = 4;
+  s.tod = 1; // noon under rain: grey light, gold cue
+  s.spot = 3; // Falls Pool
+  s.weather = 2; // rain
+  s.forecast = 0;
+  s.coins = 96;
+  s.gear = { rod: 1, line: 1, lure: 3 };
+  s.records = { 'pebble-minnow': 0.28, 'amber-darter': 0.7, 'willow-bream': 1.8, 'stone-perch': 1.1 };
+  world.addCatch('willow-bream', 1.92);
+  world.addCatch('stone-perch', 0.98);
   world.addCatch('amber-darter', 0.52);
-  world.addCatch('copper-carp', 1.94);
-  s.castsToday = 4;
-  s.dayEarned = 41;
+  s.castsToday = 5;
+  s.dayEarned = 54;
   // Cast for real: aim high, charge to two-thirds, release — then read the bobber,
   // sitting through the nibbles without striking until the real plunge.
   for (let i = 0; i < 60 * 5; i += 1) {
@@ -199,7 +189,7 @@ function stageBite(world) {
     if (!s.wait && s.phase === 'aim') break;
   }
   // A fifth of a second into the strike window: rings spreading, spray up, bobber under,
-  // the carp breaking the surface at the bait and the strike still there to be taken.
+  // the trout breaking the surface at the bait and the strike still there to be taken.
   stepSeconds(world, 0.22, IDLE);
   if (s.bobber) {
     world.addRipple(s.bobber.x, true);
@@ -209,23 +199,51 @@ function stageBite(world) {
   }
   stepSeconds(world, 0.12, IDLE);
   if (s.fishPos && s.bobber) {
-    s.fishPos.x = s.bobber.x + 52;
-    s.fishPos.y = FIELD.waterY + 14;
-    s.fishPos.leap = 0.3;
+    s.fishPos.x = s.bobber.x + 44;
+    s.fishPos.y = FIELD.waterY + 8;
+    s.fishPos.leap = 0.45;
   }
   composeAmbient(s, [
-    ['moon-catfish', 560, 520, 1, 3.6],
-    ['glass-eel', 1020, 560, -1, 1.1],
-    ['reed-pike', 460, 420, 1, 1.9],
-    ['amber-darter', 1120, 440, -1, 0.55],
+    ['storm-trout', 560, 520, 1, 2.2],
+    ['willow-bream', 1020, 560, -1, 1.7],
+    ['stone-perch', 460, 420, 1, 1.0],
+    ['glass-eel', 1120, 440, -1, 0.9],
   ]);
 }
 
-/** Set `world` to the named scene (cover, fight, log or bite; anything else is cover). */
+function stageLog(world) {
+  const s = world.state;
+  s.day = 4;
+  s.tod = 2; // dusk
+  s.spot = 3;
+  s.weather = 1; // overcast today
+  s.forecast = 2; // rain tomorrow: the Mossback stirs
+  s.coins = 296;
+  s.gear = { rod: 2, line: 2, lure: 2 };
+  s.records = {
+    'pebble-minnow': 0.28, 'amber-darter': 0.7, 'stone-perch': 1.1, 'willow-bream': 1.8,
+    'copper-carp': 2.9, 'reed-pike': 3.1, 'ember-bass': 3.2, 'storm-trout': 2.4,
+    'glass-eel': 0.8, 'moon-catfish': 5.1,
+  };
+  world.addCatch('stone-perch', 1.24);
+  world.addCatch('willow-bream', 1.92);
+  world.addCatch('storm-trout', 2.62);
+  world.addCatch('ember-bass', 3.05);
+  world.addCatch('copper-carp', 3.21);
+  world.addCatch('glass-eel', 0.92);
+  world.addCatch('moon-catfish', 5.64);
+  s.castsToday = 10;
+  s.dayEarned = 132;
+  world.openShop();
+  s.shopNote = 'Rain tomorrow — sell up, take the Storm Minnow, and go Mossback hunting.';
+  stepSeconds(world, 0.3, IDLE);
+}
+
+/** Set `world` to the named scene (cover, fight, bite or log; anything else is cover). */
 export function stageShot(name, world) {
   if (name === 'fight') stageFight(world);
-  else if (name === 'log') stageLog(world);
   else if (name === 'bite') stageBite(world);
+  else if (name === 'log') stageLog(world);
   else stageCover(world);
   return { screen: 'play' };
 }
